@@ -18,15 +18,15 @@ export interface TimeoutConfig {
 }
 
 export const DEFAULT_TIMEOUT_CONFIG: TimeoutConfig = {
-  totalConsultationMs: 15000,
-  geminiRequestMs: 8000,
-  geminiFallbackRequestMs: 6000,
-  geminiRepairRequestMs: 4000,
-  toolExecutionMs: 3000,
-  memoryLookupMs: 1500,
-  ragLookupMs: 1500,
-  reasoningMs: 2000,
-  databaseMs: 1500,
+  totalConsultationMs: 45000,
+  geminiRequestMs: 30000,
+  geminiFallbackRequestMs: 20000,
+  geminiRepairRequestMs: 10000,
+  toolExecutionMs: 10000,
+  memoryLookupMs: 3000,
+  ragLookupMs: 3000,
+  reasoningMs: 5000,
+  databaseMs: 3000,
 };
 
 export class TimeoutManager {

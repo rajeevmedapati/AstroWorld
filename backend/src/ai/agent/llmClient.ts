@@ -105,9 +105,10 @@ export class MultiProviderLLMClient {
     if (this.groqApiKey) {
       const groqCandidateModels = Array.from(
         new Set([
+          this.groqModel,
+          'qwen/qwen3.8-27b',
           'openai/gpt-oss-120b',
           'openai/gpt-oss-20b',
-          this.groqModel,
         ].filter(Boolean))
       );
 

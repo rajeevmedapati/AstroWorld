@@ -2587,10 +2587,13 @@ ${matrixRows.length > 0 ? `### 3. Chronological Timing Windows Matrix\n\n| Perio
 
       const p4House = bc?.houses?.find((h: any) => h.houseNumber === 4);
       const p9House = bc?.houses?.find((h: any) => h.houseNumber === 9);
+      const p10House = bc?.houses?.find((h: any) => h.houseNumber === 10);
       const fourthSign = p4House?.sign || '4th Sign';
       const fourthLord = p4House?.lord || '4th Lord';
       const ninthSign = p9House?.sign || '9th Sign';
       const ninthLord = p9House?.lord || '9th Lord';
+      const tenthSign = p10House?.sign || '10th Sign';
+      const tenthLord = p10House?.lord || '10th Lord';
 
       return `## 🎓 Academic Field & Vocational Specialization Synthesis
 
@@ -3270,3 +3273,5 @@ ${careerData.epistemicDisclaimer}`);
 export function createConsultAgent(options?: ConstructorParameters<typeof ConsultAgent>[0]) {
   return new ConsultAgent(options);
 }
+
+export const masterConsultAgent = new ConsultAgent();

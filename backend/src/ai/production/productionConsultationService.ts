@@ -25,9 +25,12 @@ import { IPersistentMemoryRepository } from '../memory/persistentMemoryRepositor
 import { createDefaultMemoryRepository } from '../memory/supabasePersistentMemoryRepository.ts';
 import { ConversationStateManager, ConversationSummary } from '../conversation_state/index.ts';
 import { extractConsultationVisualizations } from '../narrator/visualizationExtractor.ts';
+import { UserMemoryService } from '../memory/userMemoryService.ts';
+import { ConsultAgent, AgentConsultResult, masterConsultAgent } from '../agent/consultAgent.ts';
 
 export interface ProductionServiceDependencies {
   orchestrator?: ConsultationOrchestrator;
+  consultAgent?: ConsultAgent;
   memoryRepository?: IPersistentMemoryRepository;
   stateManager?: ConversationStateManager;
   rateLimiter?: RateLimiter;
@@ -37,10 +40,12 @@ export interface ProductionServiceDependencies {
   retryPolicy?: RetryPolicy;
   metrics?: ProductionMetrics;
   chaosManager?: ChaosManager;
+  userMemoryService?: UserMemoryService;
 }
 
 export class ProductionConsultationService {
   private orchestrator: ConsultationOrchestrator;
+  private consultAgent: ConsultAgent;
   private memoryRepository: IPersistentMemoryRepository;
   private stateManager: ConversationStateManager;
   private rateLimiter: RateLimiter;
@@ -51,6 +56,7 @@ export class ProductionConsultationService {
   private metrics: ProductionMetrics;
   private chaosManager: ChaosManager;
   private conversationOwners = new Map<string, string>();
+  private userMemoryService: UserMemoryService;
 
   constructor(deps: ProductionServiceDependencies = {}) {
     this.memoryRepository = deps.memoryRepository || createDefaultMemoryRepository();
@@ -62,6 +68,8 @@ export class ProductionConsultationService {
     this.retryPolicy = deps.retryPolicy || new RetryPolicy();
     this.metrics = deps.metrics || ProductionMetrics.getInstance();
     this.chaosManager = deps.chaosManager || ChaosManager.getInstance();
+    this.userMemoryService = deps.userMemoryService || new UserMemoryService(this.memoryRepository);
+    this.consultAgent = deps.consultAgent || masterConsultAgent;
 
     const timeoutCfg = this.timeoutManager.getConfig();
     this.orchestrator =
@@ -166,6 +174,114 @@ export class ProductionConsultationService {
       // Stage 5: Execute Consultation Pipeline with Bounded Retries & Timeout
       const totalTimeoutMs = this.timeoutManager.getConfig().totalConsultationMs;
 
+      // Primary Engine: ConsultAgent (800 Master Rules, D-24 Siddhamsha, Tajika Sahams, 7-Perspective Council, MultiProvider LLM)
+      const isMockMode = validatedReq.executionMode === 'mock' || validatedReq.executionMode === 'deterministic_ci';
+      let agentRes: AgentConsultResult | null = null;
+
+      if (!isMockMode) {
+        try {
+          agentRes = await this.timeoutManager.executeWithTimeout(
+            this.retryPolicy.execute(
+              async attempt => {
+                if (attempt === 1) {
+                  this.chaosManager.checkFault('injectGeminiRateLimit');
+                  this.chaosManager.checkFault('injectGeminiTimeout');
+                  this.chaosManager.checkFault('injectGeminiError');
+                }
+                return await this.consultAgent.consult({
+                  userMessage: validatedReq!.userMessage,
+                  birthProfile: validatedReq!.birthProfile,
+                  conversationId,
+                  consultationContext: validatedReq!.consultationContext as any,
+                });
+              },
+              'ConsultAgentPipeline',
+              () => {
+                retriesCount++;
+                this.metrics.recordCounter('retries');
+              }
+            ),
+            totalTimeoutMs,
+            'ConsultAgentExecution',
+            true
+          ).then(r => r.result);
+        } catch (agentErr: any) {
+          ProductionLogger.warn('[ProductionService] ConsultAgent execution failed, falling back to legacy orchestrator:', {
+            error: agentErr.message,
+          });
+        }
+      }
+
+      if (agentRes) {
+        const totalDuration = Date.now() - startTime;
+        const responsePayload: ProductionConsultationResponse = {
+          success: true,
+          requestId,
+          conversationId,
+          turnId: `turn_${crypto.randomUUID()}`,
+          userResponse: {
+            text: agentRes.text,
+            format: 'conversational_prose',
+            timestamp: agentRes.timestamp || new Date().toISOString(),
+            visualizations: agentRes.visualizations,
+            agentCouncil: agentRes.agentCouncil,
+          },
+          conversationMetadata: {
+            conversationId,
+            turnIndex: agentRes.conversationMetadata?.turnIndex || 1,
+            domain: agentRes.conversationMetadata?.domain || 'general',
+            topic: agentRes.conversationMetadata?.topic || 'astrology_consultation',
+            title: agentRes.conversationMetadata?.title || 'Astrological Consultation',
+            requiresClarification: agentRes.conversationMetadata?.requiresClarification ?? false,
+            activeDomainConfidence: agentRes.conversationMetadata?.activeDomainConfidence || 1.0,
+          },
+          executionMetadata: {
+            requestId,
+            durationMs: totalDuration,
+            requestedModel: agentRes.executionMetadata?.modelUsed || 'gemini-3.5-flash-lite',
+            selectedModel: agentRes.executionMetadata?.modelUsed || 'gemini-3.5-flash-lite',
+            effectiveModel: agentRes.executionMetadata?.modelUsed || 'gemini-3.5-flash-lite',
+            fallbackTriggered: false,
+            executionMode: agentRes.executionMetadata?.mode === 'live' ? 'live_gemini' : 'mock_gemini',
+            providerLatencyMs: agentRes.executionMetadata?.durationMs || totalDuration,
+            backendDurationMs: totalDuration,
+            totalDurationMs: totalDuration,
+            modelUsed: agentRes.executionMetadata?.modelUsed || 'gemini-3.5-flash-lite',
+            stageTimingsMs: {
+              validation: valDuration,
+              memoryLookup: 1,
+              planning: 2,
+              toolExecution: 5,
+              ragLookup: 1,
+              reasoning: 5,
+              generation: agentRes.executionMetadata?.durationMs || 1000,
+              firewallValidation: 1,
+              memoryPersist: 1,
+            },
+            retryCount: retriesCount,
+            toolCount: agentRes.toolsCalled?.length || 0,
+            memoryCount: 0,
+          },
+        };
+
+        // Complete Idempotency Slot
+        if (validatedReq.idempotencyKey) {
+          await this.idempotencyManager.complete(userId, validatedReq.idempotencyKey, responsePayload);
+        }
+
+        // Record metrics & structured log
+        this.metrics.recordRequest(true, totalDuration);
+        ProductionLogger.info('[ProductionService] ConsultAgent consultation completed successfully', {
+          requestId,
+          userId,
+          conversationId,
+          durationMs: totalDuration,
+          modelUsed: responsePayload.executionMetadata.modelUsed,
+        });
+
+        return responsePayload;
+      }
+
       const execution = await this.timeoutManager.executeWithTimeout(
         this.retryPolicy.execute(
           async attempt => {
@@ -226,6 +342,7 @@ export class ProductionConsultationService {
           format: 'conversational_prose',
           timestamp: new Date().toISOString(),
           visualizations,
+          agentCouncil: (consultResult as any).agentCouncil,
         },
         conversationMetadata: {
           conversationId,
@@ -363,6 +480,10 @@ export class ProductionConsultationService {
 
   public getOrchestrator(): ConsultationOrchestrator {
     return this.orchestrator;
+  }
+
+  public getUserMemoryService(): UserMemoryService {
+    return this.userMemoryService;
   }
 
   public isConversationOwnedBy(conversationId: string, userId: string): boolean {

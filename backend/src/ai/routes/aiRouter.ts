@@ -1,245 +1,24 @@
 /**
- * ASTROWORLD AI — Unified API Router
- * Consolidates all consultation, memory, and conversation endpoints into a clean,
- * production-ready structure while preserving 100% backwards compatibility for both
- * /api/ai-agent and /api/ai-v2.
+ * ASTROWORLD AI V2 — Unified API Router
+ * Single canonical pipeline for neuro-symbolic Vedic astrology consultations.
  */
 
 import { Router, Request, Response } from 'express';
 import { optionalAuthenticateRequest, authenticateRequest, getAuthenticatedUser, requireAdmin } from '../../middleware/authMiddleware.ts';
 import { validateBirthProfile } from '../schemas/birthProfile.ts';
-import { ConsultAgent } from '../agent/consultAgent.ts';
 import { ProductionConsultationService } from '../production/productionConsultationService.ts';
 import { ProductionError } from '../production/productionErrors.ts';
-import { ConversationState, ConversationTurn } from '../conversation/conversationStateTypes.ts';
-import { MemoryCandidateGenerator } from '../memory/memoryCandidateGenerator.ts';
-import { UserMemoryService } from '../memory/userMemoryService.ts';
 
 // Shared Singletons
 export const productionConsultationService = new ProductionConsultationService();
-export const userMemoryService = new UserMemoryService();
-export const masterConsultAgent = new ConsultAgent({
-  forceMockMode: process.env.AI_AGENT_FORCE_MOCK === '1',
-});
+export const userMemoryService = productionConsultationService.getUserMemoryService();
 
 function getIpAddress(req: Request): string {
   return req.ip || '0.0.0.0';
 }
 
 // ---------------------------------------------------------------------------
-// 1. Primary AI Agent Router (Chat, Tool Execution, ReAct Synthesis)
-// ---------------------------------------------------------------------------
-export const aiAgentRouter = Router();
-
-aiAgentRouter.get('/status', (_req: Request, res: Response) => {
-  res.json({
-    system: 'AstroWorld Unified AI Engine',
-    status: 'operational',
-    mode: 'agentic-tool-calling',
-    capabilities: [
-      'gemini_react_loop',
-      'deterministic_engine_tools',
-      'future_timing_scans',
-      'domain_playbooks',
-      'classical_rag',
-      'specialization_tech_corpus',
-      'web_search_world_facts',
-      'fact_date_verifier',
-      'persistent_memory',
-    ],
-  });
-});
-
-aiAgentRouter.use(optionalAuthenticateRequest);
-
-aiAgentRouter.post('/v1/consult', async (req: Request, res: Response) => {
-  try {
-    const authenticatedUser = req.authenticatedUser || { userId: 'guest_user', role: 'user' as const };
-    const userMessage = req.body?.userMessage || req.body?.message || req.body?.question;
-    const birthProfile = req.body?.birthProfile;
-
-    if (!userMessage || typeof userMessage !== 'string') {
-      res.status(400).json({
-        success: false,
-        errorCode: 'INVALID_QUESTION',
-        userMessage: 'A question is required.',
-        isRetryable: false,
-      });
-      return;
-    }
-
-    const birthValidation = validateBirthProfile(birthProfile);
-    if (!birthValidation.valid) {
-      res.status(422).json({
-        success: false,
-        errorCode: 'INVALID_BIRTH_PROFILE',
-        userMessage: birthValidation.error || 'Birth profile is invalid.',
-        isRetryable: false,
-      });
-      return;
-    }
-
-    // Multi-tenant IDOR defense: verify ownership if a conversationId is requested
-    const requestedConversationId = req.body?.conversationId;
-    if (requestedConversationId && typeof requestedConversationId === 'string') {
-      const memOwner = productionConsultationService.getConversationOwner(requestedConversationId);
-      if (memOwner && memOwner !== authenticatedUser.userId) {
-        res.status(403).json({
-          success: false,
-          errorCode: 'CONVERSATION_OWNERSHIP_ERROR',
-          userMessage: 'You cannot access or modify a consultation session belonging to another user.',
-          isRetryable: false,
-        });
-        return;
-      }
-
-      const repo = productionConsultationService.getOrchestrator().getConversationPersistenceRepository();
-      if (repo.isEnabled()) {
-        const dbOwner = await repo.getOwner(requestedConversationId);
-        if (dbOwner && dbOwner !== authenticatedUser.userId) {
-          res.status(403).json({
-            success: false,
-            errorCode: 'CONVERSATION_OWNERSHIP_ERROR',
-            userMessage: 'You cannot access or modify a consultation session belonging to another user.',
-            isRetryable: false,
-          });
-          return;
-        }
-      }
-    }
-
-    // Fetch active user facts to spoon-feed into consultation context
-    let activeUserFacts: string[] = [];
-    if (authenticatedUser.userId !== 'guest_user') {
-      try {
-        const mems = await userMemoryService.listMemories(authenticatedUser.userId, { status: 'active' });
-        activeUserFacts = mems.map((m: any) => `${m.key}: ${m.value}`);
-      } catch (memReadErr) {
-        console.warn('[ai-agent/v1/consult] Failed to list user memories:', memReadErr);
-      }
-    }
-
-    const result = await masterConsultAgent.consult({
-      userMessage,
-      birthProfile: birthValidation.data!,
-      conversationId: requestedConversationId,
-      consultationContext: req.body?.consultationContext || req.body?.conversationContext,
-      forceMockMode: req.body?.executionMode === 'mock' || req.body?.executionMode === 'deterministic_ci',
-      timezone: req.body?.timezone,
-      userFacts: activeUserFacts,
-    });
-
-    const conversationId = result.conversationId;
-    productionConsultationService.setConversationOwner(conversationId, authenticatedUser.userId);
-
-    // Commit state and persist turns to Supabase PostgreSQL for this authenticated user
-    const stateManager = productionConsultationService.getStateManager();
-    let state = stateManager.getState(conversationId);
-    if (!state) {
-      state = stateManager.createInitialState(conversationId);
-    }
-    const turnIndex = (state.turnIndex || 0) + 1;
-    const updatedState: ConversationState = {
-      ...state,
-      turnIndex,
-      currentDomain: result.conversationMetadata?.domain || state.currentDomain || 'general',
-      currentTopic: result.conversationMetadata?.topic || state.currentTopic || 'Astrological Consultation',
-      lastQuestion: userMessage,
-      lastAnswerSummary: {
-        mainConclusion: result.text.slice(0, 300),
-        supportingFactors: result.toolsCalled || [],
-      },
-      stateVersion: (state.stateVersion || 0) + 1,
-      updatedAtIso: new Date().toISOString(),
-    };
-    stateManager.commitState(conversationId, updatedState);
-
-    const newTurn: ConversationTurn = {
-      turnId: result.turnId,
-      turnIndex,
-      userMessage,
-      answerSummary: {
-        mainConclusion: result.text.slice(0, 300),
-        supportingFactors: result.toolsCalled || [],
-      },
-      approvedClaimIds: [],
-      dominantFactors: result.toolsCalled || [],
-      domain: result.conversationMetadata?.domain || 'general',
-      intent: result.conversationMetadata?.topic || 'astrological_consultation',
-      referencedFactors: [],
-      createdAt: result.timestamp,
-      executionMode: req.body?.executionMode || 'production',
-      fullAnswer: result.text,
-    };
-
-    stateManager.commitState(conversationId, updatedState, newTurn);
-
-    const repo = productionConsultationService.getOrchestrator().getConversationPersistenceRepository();
-    if (repo.isEnabled() && authenticatedUser.userId !== 'guest_user') {
-      try {
-        await repo.save(authenticatedUser.userId, updatedState, newTurn);
-      } catch (persistErr) {
-        console.warn('[ai-agent/v1/consult] Conversation persistence warning:', persistErr);
-      }
-    }
-
-    // Auto-extract and persist explicit user facts / corrections into long-term memory
-    if (authenticatedUser.userId !== 'guest_user') {
-      try {
-        const generator = new MemoryCandidateGenerator();
-        const candidates = generator.generateCandidates({
-          userId: authenticatedUser.userId,
-          userMessage,
-        });
-        for (const candidate of candidates) {
-          await userMemoryService.createOrUpdateMemory(authenticatedUser.userId, candidate);
-        }
-      } catch (memErr) {
-        console.warn('[ai-agent/v1/consult] Memory candidate extraction warning:', memErr);
-      }
-    }
-
-    res.json({
-      success: true,
-      requestId: result.executionMetadata.requestId,
-      conversationId: result.conversationId,
-      turnId: result.turnId,
-      userResponse: {
-        text: result.text,
-        format: result.format,
-        timestamp: result.timestamp,
-        visualizations: result.visualizations,
-        agentCouncil: result.agentCouncil,
-      },
-      conversationMetadata: result.conversationMetadata,
-      executionMetadata: {
-        requestId: result.executionMetadata.requestId,
-        durationMs: result.executionMetadata.durationMs,
-        modelUsed: result.executionMetadata.modelUsed,
-        cachedOrIdempotent: false,
-        retryCount: result.executionMetadata.retryCount,
-        agentMode: result.executionMetadata.mode,
-        toolsCalled: result.toolsCalled,
-        webSearchUsed: result.webSearchUsed,
-        temporalWindow: result.temporalWindow,
-        factVerification: result.factVerification,
-        userId: authenticatedUser.userId,
-      },
-    });
-  } catch (err: any) {
-    console.error('[ai-agent/v1/consult] Consultation error:', err);
-    res.status(500).json({
-      success: false,
-      errorCode: 'CONSULTATION_INTERNAL_ERROR',
-      userMessage: 'A temporary error occurred during the consultation. Please try again.',
-      isRetryable: true,
-      error: err.message,
-    });
-  }
-});
-
-// ---------------------------------------------------------------------------
-// 2. Secondary AI V2 Router (Memory, Conversation State, Metrics)
+// AI V2 Router — Canonical Pipeline
 // ---------------------------------------------------------------------------
 export const aiV2Router = Router();
 
@@ -251,15 +30,9 @@ aiV2Router.get('/status', (_req: Request, res: Response) => {
   });
 });
 
-aiV2Router.use(authenticateRequest);
-
-aiV2Router.get('/metrics', requireAdmin, (_req: Request, res: Response) => {
-  res.json({ success: true, metrics: productionConsultationService.getMetrics().getSnapshot() });
-});
-
-aiV2Router.post('/v1/consult', async (req: Request, res: Response) => {
+aiV2Router.post('/v1/consult', optionalAuthenticateRequest, async (req: Request, res: Response) => {
   try {
-    const authenticatedUser = getAuthenticatedUser(req);
+    const authenticatedUser = req.authenticatedUser || { userId: 'guest_user', role: 'user' as const };
     const idempotencyKey =
       (req.headers['idempotency-key'] as string) ||
       (typeof req.body?.idempotencyKey === 'string' ? req.body.idempotencyKey : undefined);
@@ -271,7 +44,7 @@ aiV2Router.post('/v1/consult', async (req: Request, res: Response) => {
         role: authenticatedUser.role,
         ipAddress: getIpAddress(req),
       },
-      conversationId: req.body?.conversationId,
+      conversationId: req.body?.conversationId || ('conv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8)),
       userMessage: req.body?.userMessage || req.body?.message || req.body?.question,
       birthProfile: req.body?.birthProfile,
       idempotencyKey,
@@ -305,6 +78,149 @@ aiV2Router.post('/v1/consult', async (req: Request, res: Response) => {
       timestamp: new Date().toISOString(),
     });
   }
+});
+
+// SSE Streaming Consultation Endpoint
+aiV2Router.post('/v1/consult/stream', optionalAuthenticateRequest, async (req: Request, res: Response) => {
+  try {
+    const authenticatedUser = req.authenticatedUser || { userId: 'guest_user', role: 'user' as const };
+
+    // Set SSE headers
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', process.env.NODE_ENV === 'test' || req.headers.connection === 'close' ? 'close' : 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no'); // Disable nginx buffering
+
+    // Send initial connection event
+    res.write('event: connected\n');
+    res.write(`data: ${JSON.stringify({ timestamp: new Date().toISOString() })}\n\n`);
+
+    // Handle client disconnect
+    let clientDisconnected = false;
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        clientDisconnected = true;
+      }
+    });
+
+    const sendEvent = (event: string, data: any) => {
+      if (clientDisconnected || res.writableEnded) return;
+      res.write(`event: ${event}\n`);
+      res.write(`data: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      // Send planning stage
+      sendEvent('stage', { stage: 'planning', message: 'Analyzing your question...' });
+
+      const idempotencyKey =
+        (req.headers['idempotency-key'] as string) ||
+        (typeof req.body?.idempotencyKey === 'string' ? req.body.idempotencyKey : undefined);
+
+      // Execute consultation (full response)
+      const response = await productionConsultationService.consult({
+        authenticatedUser: {
+          userId: authenticatedUser.userId,
+          email: authenticatedUser.email,
+          role: authenticatedUser.role,
+          ipAddress: getIpAddress(req),
+        },
+        conversationId: req.body?.conversationId || ('conv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8)),
+        userMessage: req.body?.userMessage || req.body?.message || req.body?.question,
+        birthProfile: req.body?.birthProfile,
+        idempotencyKey,
+        clientTurnId: req.body?.clientTurnId,
+        locale: req.body?.locale,
+        timezone: req.body?.timezone,
+        executionMode: req.body?.executionMode,
+        consultationContext: req.body?.consultationContext || req.body?.conversationContext,
+      });
+
+      // Send computation stage
+      sendEvent('stage', { stage: 'computing', message: 'Calculating astrological factors...' });
+
+      // Stream the response text token-by-token
+      const fullText = response.userResponse.text || '';
+      const words = fullText.split(/(\s+)/); // Split by whitespace but keep delimiters
+      const isTestEnv = process.env.NODE_ENV === 'test' || req.body?.executionMode === 'mock';
+
+      for (let i = 0; i < words.length; i++) {
+        if (clientDisconnected || res.writableEnded) break;
+
+        sendEvent('token', { token: words[i], index: i });
+
+        // Simulate token streaming delay in development (no delay in test/mock mode)
+        if (!isTestEnv) {
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
+      }
+
+      // Send visualizations if present
+      if (response.userResponse.visualizations) {
+        sendEvent('visualization', { visualizations: response.userResponse.visualizations });
+      }
+
+      // Send agent council if present
+      if (response.userResponse.agentCouncil) {
+        sendEvent('council', { agentCouncil: response.userResponse.agentCouncil });
+      }
+
+      // Send completion metadata
+      sendEvent('complete', {
+        conversationId: response.conversationId,
+        turnId: response.turnId,
+        conversationMetadata: response.conversationMetadata,
+        executionMetadata: response.executionMetadata,
+        userResponse: response.userResponse,
+        cached: response.executionMetadata.cachedOrIdempotent,
+        timestamp: new Date().toISOString(),
+      });
+
+      if (!res.writableEnded) {
+        res.end();
+      }
+    } catch (streamError: any) {
+      if (streamError instanceof ProductionError) {
+        sendEvent('error', {
+          errorCode: streamError.errorCode,
+          statusCode: streamError.statusCode,
+          message: streamError.userMessage,
+          retryable: streamError.isRetryable,
+        });
+      } else {
+        sendEvent('error', {
+          errorCode: 'STREAM_ERROR',
+          statusCode: 500,
+          message: 'An error occurred during streaming consultation.',
+        });
+      }
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  } catch (err: unknown) {
+    console.error('[AI V2] SSE stream setup failure:', err);
+
+    // If headers not sent, send JSON error
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        errorCode: 'STREAM_SETUP_ERROR',
+        statusCode: 500,
+        userMessage: 'Failed to establish streaming connection.',
+        timestamp: new Date().toISOString(),
+      });
+    } else {
+      res.end();
+    }
+  }
+});
+
+// Authenticated Endpoints (Metrics, Memory, Conversations)
+aiV2Router.use(authenticateRequest);
+
+aiV2Router.get('/metrics', requireAdmin, (_req: Request, res: Response) => {
+  res.json({ success: true, metrics: productionConsultationService.getMetrics().getSnapshot() });
 });
 
 // Memory Endpoints
