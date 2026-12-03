@@ -37,6 +37,14 @@ function swissEphemerisProvider(): SiderealEphemerisProvider {
     source: 'swiss-ephemeris',
     model: 'Swiss Ephemeris / Lahiri sidereal / apparent geocentric ecliptic longitude',
     async initialize() {
+      if (process.env.NODE_ENV === 'production') {
+        const licenseMode = process.env.ASTROWORLD_SWISS_LICENSE_MODE;
+        if (licenseMode !== 'AGPL_OPEN_SOURCE' && licenseMode !== 'COMMERCIAL_LICENSE') {
+          throw new Error(
+            'Swiss Ephemeris (AGPL-3.0) requires ASTROWORLD_SWISS_LICENSE_MODE to be explicitly declared ("AGPL_OPEN_SOURCE" or "COMMERCIAL_LICENSE") in production.'
+          );
+        }
+      }
       delegate ??= await createSwissEphemerisProvider();
     },
     getAyanamsa(dateUtc) {

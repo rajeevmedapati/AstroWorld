@@ -1526,10 +1526,11 @@ export function calculateTajikaSahamsFacts(
   moonLong: number,
   lagnaLong: number,
   lagnaSignIndex: number,
-  planets: PlanetPosition[]
+  planets: PlanetPosition[],
+  isDayBirthOverride?: boolean
 ): TajikaSahamsFacts {
   const sunHouse = Math.floor((((sunLong - lagnaLong + 360) % 360) / 30)) + 1;
-  const isDayBirth = sunHouse >= 7 && sunHouse <= 12;
+  const isDayBirth = typeof isDayBirthOverride === 'boolean' ? isDayBirthOverride : (sunHouse >= 7 && sunHouse <= 12);
 
   const jup = planets.find((p) => p.name === 'Jupiter')?.siderealLongitude ?? 0;
   const mars = planets.find((p) => p.name === 'Mars')?.siderealLongitude ?? 0;
@@ -2010,7 +2011,8 @@ export function calculateAllSpecialPoints(
   houses: HouseInfo[],
   vargas: Record<VargaCode, VargaChart>,
   tithiNumber: number = 1,
-  weekdayNumber: number = 0
+  weekdayNumber: number = 0,
+  isDayBirthOverride?: boolean
 ): SpecialPointsFacts {
   const sun = planets.find((p) => p.name === 'Sun')!;
   const moon = planets.find((p) => p.name === 'Moon')!;
@@ -2062,7 +2064,7 @@ export function calculateAllSpecialPoints(
   const lajjitadiAvasthas = calculateLajjitadiFacts(planets, houses, ascendant.signIndex);
   const lalKitabTevas = calculateLalKitabTevasFacts(planets, ascendant.signIndex);
   const nabhasaYogas = calculateNabhasaYogasFacts(planets, ascendant.signIndex);
-  const tajikaSahams = calculateTajikaSahamsFacts(sun.siderealLongitude, moon.siderealLongitude, ascendant.siderealLongitude, ascendant.signIndex, planets);
+  const tajikaSahams = calculateTajikaSahamsFacts(sun.siderealLongitude, moon.siderealLongitude, ascendant.siderealLongitude, ascendant.signIndex, planets, isDayBirthOverride);
   const academicStream = calculateAcademicStreamFacts(ascendant, planets, houses, vargas);
 
   return {

@@ -5,8 +5,16 @@
 
 // @ts-ignore astronomy-engine has cjs/esm export
 import * as Astronomy from 'astronomy-engine';
-import { calculateAscendant, formatDMS, getNakshatraAndPada, normalizeDegrees } from './astronomy.ts';
+import {
+  calculateAscendant,
+  computeTimezoneMetadataAtUtc,
+  formatDMS,
+  getNakshatraAndPada,
+  localDateTimeToUtcDate,
+  normalizeDegrees,
+} from './astronomy.ts';
 import { ZODIAC_SIGNS } from './constants.ts';
+import type { SiderealEphemerisProvider } from './ephemeris.ts';
 import { PlanetName, UpgrahaInfo, UpgrahasFacts } from './types.ts';
 
 function normDeg(deg: number): number {
@@ -154,7 +162,9 @@ export function calculateTimeDerivedUpgrahas(
   ayanamsha: number,
   ascendantSignIndex: number,
   sunriseUtcDate?: Date,
-  sunsetUtcDate?: Date
+  sunsetUtcDate?: Date,
+  timezone: string = 'Asia/Kolkata',
+  ephemerisProvider?: SiderealEphemerisProvider
 ): {
   mandi: UpgrahaInfo;
   gulika: UpgrahaInfo;
@@ -163,35 +173,80 @@ export function calculateTimeDerivedUpgrahas(
   ardhaprahara: UpgrahaInfo;
   yamaghantaka: UpgrahaInfo;
 } {
-  // If sunrise/sunset are not supplied, compute via astronomy-engine
-  let rise = sunriseUtcDate;
-  let set = sunsetUtcDate;
-
-  if (!rise || !set) {
+  const findSunEvent = (anchorUtc: Date, event: 'RISE' | 'SET'): Date | null => {
+    if (Math.abs(latitude) >= 89.5) return null;
+    if (ephemerisProvider) {
+      return ephemerisProvider.getHorizonEvent(anchorUtc, 'Sun', event, { latitude, longitude });
+    }
     try {
       const observer = new Astronomy.Observer(latitude, longitude, 0);
-      const searchTime = Astronomy.MakeTime(birthDateUtc);
-      const riseResult = Astronomy.SearchRiseSet('Sun' as any, observer, 1, searchTime, 1);
-      const setResult = Astronomy.SearchRiseSet('Sun' as any, observer, -1, searchTime, 1);
-      rise = riseResult ? riseResult.date : new Date(birthDateUtc.getTime() - 6 * 3600000);
-      set = setResult ? setResult.date : new Date(birthDateUtc.getTime() + 6 * 3600000);
+      const res = Astronomy.SearchRiseSet('Sun' as any, observer, event === 'RISE' ? 1 : -1, Astronomy.MakeTime(anchorUtc), 2);
+      return res ? res.date : null;
     } catch {
-      rise = new Date(birthDateUtc.getTime() - 6 * 3600000);
-      set = new Date(birthDateUtc.getTime() + 6 * 3600000);
+      return null;
     }
+  };
+
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone || 'Asia/Kolkata',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+  }).formatToParts(birthDateUtc);
+  const localParts: Record<string, number> = {};
+  for (const part of parts) {
+    if (part.type !== 'literal') localParts[part.type] = parseInt(part.value, 10);
   }
+  const todayMidnightUtc = localDateTimeToUtcDate(
+    localParts.year, localParts.month, localParts.day, 0, 0, 0, timezone || 'Asia/Kolkata'
+  );
+  const yesterdayMidnightUtc = new Date(todayMidnightUtc.getTime() - 24 * 3600000);
+  const todayMiddayUtc = new Date(todayMidnightUtc.getTime() + 12 * 3600000);
+  const yesterdayMiddayUtc = new Date(todayMiddayUtc.getTime() - 24 * 3600000);
+  const tomorrowMidnightUtc = new Date(todayMidnightUtc.getTime() + 24 * 3600000);
+
+  const rise = sunriseUtcDate && !Number.isNaN(sunriseUtcDate.getTime())
+    ? sunriseUtcDate
+    : (findSunEvent(todayMidnightUtc, 'RISE') ?? new Date(todayMidnightUtc.getTime() + 6 * 3600000));
+  const set = sunsetUtcDate && !Number.isNaN(sunsetUtcDate.getTime())
+    ? sunsetUtcDate
+    : (findSunEvent(todayMiddayUtc, 'SET') ?? new Date(todayMidnightUtc.getTime() + 18 * 3600000));
 
   const birthMs = birthDateUtc.getTime();
   const riseMs = rise.getTime();
   const setMs = set.getTime();
-  const isDay = birthMs >= riseMs && birthMs < setMs;
 
-  const durationMs = isDay ? setMs - riseMs : 86400000 - (setMs - riseMs);
+  let isDay: boolean;
+  let durationMs: number;
+  let baseStartMs: number;
+  let solarDayAnchorUtc: Date;
+
+  if (birthMs >= riseMs && birthMs < setMs) {
+    isDay = true;
+    durationMs = Math.max(3600000, setMs - riseMs);
+    baseStartMs = riseMs;
+    solarDayAnchorUtc = rise;
+  } else if (birthMs < riseMs) {
+    // Pre-sunrise birth falls in previous Vedic night (prevSunset -> todaySunrise)
+    isDay = false;
+    const prevSet = findSunEvent(yesterdayMiddayUtc, 'SET') ?? new Date(setMs - 86400000);
+    const prevRise = findSunEvent(yesterdayMidnightUtc, 'RISE') ?? new Date(riseMs - 86400000);
+    baseStartMs = prevSet.getTime();
+    durationMs = Math.max(3600000, riseMs - baseStartMs);
+    solarDayAnchorUtc = prevRise;
+  } else {
+    // Post-sunset birth falls in current night (todaySunset -> nextSunrise)
+    isDay = false;
+    const nextRise = findSunEvent(tomorrowMidnightUtc, 'RISE') ?? new Date(riseMs + 86400000);
+    baseStartMs = setMs;
+    durationMs = Math.max(3600000, nextRise.getTime() - setMs);
+    solarDayAnchorUtc = rise;
+  }
+
   const partDurationMs = durationMs / 8.0;
-  const baseStartMs = isDay ? riseMs : setMs;
 
-  // Determine weekday at sunrise
-  const dayOfWeekIndex = rise.getUTCDay(); // 0=Sun .. 6=Sat
+  // Determine solar day weekday in requested local timezone (never raw UTC day)
+  const dayOfWeekIndex = computeTimezoneMetadataAtUtc(solarDayAnchorUtc, timezone || 'Asia/Kolkata').civilWeekday0to6;
 
   // Sequence of 7 segment rulers (8th part is lordless)
   const segmentLords: PlanetName[] = [];
@@ -299,7 +354,9 @@ export function calculateAllUpgrahas(
   longitude: number,
   ayanamsha: number,
   sunriseUtcDate?: Date,
-  sunsetUtcDate?: Date
+  sunsetUtcDate?: Date,
+  timezone: string = 'Asia/Kolkata',
+  ephemerisProvider?: SiderealEphemerisProvider
 ): UpgrahasFacts {
   const sunDerived = calculateSunDerivedUpgrahas(sunSiderealLongitude, ascendantSignIndex);
   const timeDerived = calculateTimeDerivedUpgrahas(
@@ -309,7 +366,9 @@ export function calculateAllUpgrahas(
     ayanamsha,
     ascendantSignIndex,
     sunriseUtcDate,
-    sunsetUtcDate
+    sunsetUtcDate,
+    timezone,
+    ephemerisProvider
   );
 
   const allUpgrahas: UpgrahaInfo[] = [

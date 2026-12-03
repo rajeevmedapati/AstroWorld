@@ -42,6 +42,7 @@ export interface SiderealEphemerisSnapshot {
     degrees: number;
   };
   ascendantSiderealLongitude: number;
+  mcSiderealLongitude?: number;
   planets: SiderealPlanetaryPosition[];
   calculationDateUtc: string;
 }
@@ -144,6 +145,9 @@ export const astronomyEngineEphemerisProvider: SiderealEphemerisProvider = {
   getHorizonEvent(startDateUtc, body, event, location) {
     validateEphemerisDate(startDateUtc, 'Astronomy Engine horizon-event calculation');
     validateHorizonLocation(location, 'Astronomy Engine horizon-event calculation');
+    if (Math.abs(location.latitude) >= 89.9) {
+      return null;
+    }
     const observer = new Astronomy.Observer(location.latitude, location.longitude, 0);
     const bodyMap = { Sun: Astronomy.Body.Sun, Moon: Astronomy.Body.Moon } as const;
     const direction = event === 'RISE' ? 1 : -1;
@@ -152,14 +156,18 @@ export const astronomyEngineEphemerisProvider: SiderealEphemerisProvider = {
     // one day therefore creates false "no event" states for otherwise valid
     // Moonrise/Moonset requests. The daily Panchanga consumer separately filters
     // the returned event back to the requested local civil day.
-    const result = Astronomy.SearchRiseSet(
-      bodyMap[body],
-      observer,
-      direction,
-      startDateUtc,
-      2,
-    );
-    return result ? result.date : null;
+    try {
+      const result = Astronomy.SearchRiseSet(
+        bodyMap[body],
+        observer,
+        direction,
+        startDateUtc,
+        2,
+      );
+      return result ? result.date : null;
+    } catch {
+      return null;
+    }
   },
 };
 

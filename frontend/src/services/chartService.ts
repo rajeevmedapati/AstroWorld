@@ -5,7 +5,7 @@
  * No user id is accepted from the browser as an authorization credential.
  */
 
-import { BirthProfile } from '../engine/types.ts';
+import { BirthProfile } from '../engine/index.ts';
 import { authWriteHeaders } from '../lib/supabase.ts';
 
 export interface SavedKundliRecord {

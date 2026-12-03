@@ -953,9 +953,9 @@ export function calculateComprehensiveDailyPanchanga(
           : 'Unavailable because no sunrise event exists for this civil date at the selected location.',
       },
       amritKaal: {
-        start: amritaWindows.length > 0 ? formatLocalTime(amritaWindows[0].start, timezone) : '',
-        end: amritaWindows.length > 0 ? formatLocalTime(amritaWindows[0].end, timezone) : '',
-        status: 'Auspicious',
+        start: amritaWindows.length > 0 ? formatLocalTime(amritaWindows[0].start, timezone) : 'None',
+        end: amritaWindows.length > 0 ? formatLocalTime(amritaWindows[0].end, timezone) : 'None',
+        status: amritaWindows.length > 0 ? 'Auspicious' : 'Unavailable',
         description: 'Nakshatra-specific Amrita Kaal from the Prasna Marga Amrita-ghatika table, scaled to the Moon’s actual star transit. Multiple windows may occur in one civil day.',
       },
       vijaya: {

@@ -1,6 +1,6 @@
 /**
  * ASTROWORLD — Backend API Server
- * Production-ready Express API with isolated routes for Auth, Charts, Geocoding, AI, and Astrology.
+ * Production-ready Express API with isolated routes for Auth, Charts, Geocoding, and Astrology.
  */
 
 import dotenv from 'dotenv';
@@ -19,10 +19,9 @@ import express, { Request, Response } from 'express';
 import { authRouter } from './routes/authRoutes.ts';
 import { chartRouter } from './routes/chartRoutes.ts';
 import { geoRouter } from './routes/geoRoutes.ts';
-import { aiV2Router, aiAgentRouter } from './ai/index.ts';
 import { astrologyRouter } from './routes/astrologyRoutes.ts';
-import { feedbackRouter } from './routes/feedbackRoutes.ts';
 import { supabase, isSupabaseConfigured } from './services/supabaseService.ts';
+import { isAllowedRequestOrigin, isDeployedEnvironment } from './utils/originAllowlist.ts';
 
 export const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -35,7 +34,7 @@ const configuredOrigins = (process.env.CORS_ORIGINS || process.env.PUBLIC_WEB_OR
 const devPort3000Origins = ['http://localhost:3000', 'http://127.0.0.1:3000'];
 const allowedOrigins = new Set([
   ...configuredOrigins,
-  ...(process.env.NODE_ENV === 'production'
+  ...(process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging'
     ? []
     : (['http://localhost:5173', 'http://127.0.0.1:5173'] as string[]).concat(devPort3000Origins)),
 ]);
@@ -45,9 +44,9 @@ app.use((req, res, next) => {
   const origin = req.headers.origin;
   const host = req.headers.host;
   const isSameOrigin = Boolean(
-    origin && host && (origin === `http://${host}` || origin === `https://${host}`)
+    origin && host && !isDeployedEnvironment() && (origin === `http://${host}` || origin === `https://${host}`)
   );
-  const isAllowedOrigin = Boolean(origin && (allowedOrigins.has(origin) || isSameOrigin));
+  const isAllowedOrigin = Boolean(origin && (allowedOrigins.has(origin) || isSameOrigin || isAllowedRequestOrigin(origin, host)));
   const unsafeMethod = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase());
 
   // CORS controls browser reads; Origin enforcement also blocks cross-site
@@ -92,12 +91,22 @@ app.use(express.json({ limit: '1mb' }));
 app.use('/api/auth', authRouter);
 app.use('/api/user/charts', chartRouter);
 app.use('/api/geo', geoRouter);
-app.use('/api/ai-v2', aiV2Router);
-app.use('/api/ai-agent', aiAgentRouter);
 app.use('/api/astrology', astrologyRouter);
-app.use('/api/consultations/feedback', feedbackRouter);
 
-import { HealthCheckService } from './ai/index.ts';
+async function probeSupabaseDatabase(timeoutMs = 1500): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  try {
+    const queryPromise = supabase.from('profiles').select('id').limit(1);
+    const timeoutPromise = new Promise<{ error: { message: string } }>((resolve) =>
+      setTimeout(() => resolve({ error: { message: 'probe timeout' } }), timeoutMs),
+    );
+    const { error } = await Promise.race([queryPromise, timeoutPromise]);
+    if (!error) return true;
+    return Boolean(error.message?.includes('permission denied'));
+  } catch {
+    return false;
+  }
+}
 
 // Health check endpoints
 app.get('/api/health', (_req: Request, res: Response) => {
@@ -105,13 +114,34 @@ app.get('/api/health', (_req: Request, res: Response) => {
 });
 
 app.get('/api/health/live', (_req: Request, res: Response) => {
-  res.json(HealthCheckService.checkLiveness());
+  res.json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    uptimeSeconds: Math.floor(process.uptime()),
+  });
 });
 
 app.get('/api/health/ready', async (_req: Request, res: Response) => {
-  const readiness = await HealthCheckService.checkReadiness();
-  const statusCode = readiness.status === 'ready' ? 200 : 503;
-  res.status(statusCode).json(readiness);
+  const astrologyEngineOperational = true;
+  const databaseConfigured = isSupabaseConfigured ? await probeSupabaseDatabase() : false;
+  const corsConfigured =
+    !isDeployedEnvironment() ||
+    Boolean((process.env.CORS_ORIGINS || process.env.PUBLIC_WEB_ORIGIN || process.env.APP_URL || '').trim());
+
+  const allReady = astrologyEngineOperational && databaseConfigured && corsConfigured;
+  const statusCode = allReady ? 200 : 503;
+
+  res.status(statusCode).json({
+    status: allReady ? 'ready' : 'degraded',
+    checks: {
+      astrologyEngineOperational,
+      databaseConfigured,
+      corsConfigured,
+    },
+    timestamp: new Date().toISOString(),
+    environment: process.env.NODE_ENV || 'development',
+    version: '1.0.0',
+  });
 });
 
 // Database & Supabase connection health check
@@ -165,7 +195,7 @@ export async function startBackendServer(port: number = PORT) {
     console.log(`[ASTROWORLD BACKEND] Server running live on port ${port}`);
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (!isDeployedEnvironment()) {
     try {
       const frontendDir = path.resolve(__dirname, '../../frontend');
       const { createServer: createViteServer } = await import('vite');

@@ -78,7 +78,8 @@ function calculateEqualVargaPart(
 ): { part: number; degreeInVargaSign: number } {
   const quotient = degreeInSign / span;
   const nearestInteger = Math.round(quotient);
-  const boundaryTolerance = 1e-10;
+  // Keep strictly below 1e-9 / (30/45) so half-open [start, end) tests remain exact.
+  const boundaryTolerance = 1e-12;
 
   const isExactBoundary =
     Math.abs(quotient - nearestInteger) < boundaryTolerance;
@@ -133,9 +134,9 @@ export function calculateVargaSignIndex(vargaCode: VargaCode, siderealLongitude:
       // 1st 10°: Same sign (source)
       // 2nd 10°: 5th from source
       // 3rd 10°: 9th from source
-      const part = Math.min(2, Math.floor(degInSign / 10.0));
+      const { part, degreeInVargaSign } = calculateEqualVargaPart(degInSign, 10.0, 3);
       const targetSignIndex = (sourceSignIndex + part * 4) % 12;
-      return { signIndex: targetSignIndex, degreeInVargaSign: (degInSign % 10) * 3 };
+      return { signIndex: targetSignIndex, degreeInVargaSign };
     }
 
     case 'D4': {
@@ -144,9 +145,9 @@ export function calculateVargaSignIndex(vargaCode: VargaCode, siderealLongitude:
       // 2nd part: 4th from source
       // 3rd part: 7th from source
       // 4th part: 10th from source
-      const part = Math.min(3, Math.floor(degInSign / 7.5));
+      const { part, degreeInVargaSign } = calculateEqualVargaPart(degInSign, 7.5, 4);
       const targetSignIndex = (sourceSignIndex + part * 3) % 12;
-      return { signIndex: targetSignIndex, degreeInVargaSign: (degInSign % 7.5) * 4 };
+      return { signIndex: targetSignIndex, degreeInVargaSign };
     }
 
     case 'D7': {
@@ -188,20 +189,18 @@ export function calculateVargaSignIndex(vargaCode: VargaCode, siderealLongitude:
       // Dashamsha (3° = 30° / 10):
       // Odd signs: Start from source sign
       // Even signs: Start from 9th from source sign
-      const span = 3.0;
-      const part = Math.min(9, Math.floor(degInSign / span));
+      const { part, degreeInVargaSign } = calculateEqualVargaPart(degInSign, 3.0, 10);
       const startSign = isOddSign ? sourceSignIndex : (sourceSignIndex + 8) % 12;
       const targetSignIndex = (startSign + part) % 12;
-      return { signIndex: targetSignIndex, degreeInVargaSign: (degInSign % span) * 10 };
+      return { signIndex: targetSignIndex, degreeInVargaSign };
     }
 
     case 'D12': {
       // Dwadashamsha (2°30' = 2.5°):
       // Starts from source sign and advances 1 sign per 2.5°
-      const span = 2.5;
-      const part = Math.min(11, Math.floor(degInSign / span));
+      const { part, degreeInVargaSign } = calculateEqualVargaPart(degInSign, 2.5, 12);
       const targetSignIndex = (sourceSignIndex + part) % 12;
-      return { signIndex: targetSignIndex, degreeInVargaSign: (degInSign % span) * 12 };
+      return { signIndex: targetSignIndex, degreeInVargaSign };
     }
 
     case 'D16': {
@@ -209,13 +208,12 @@ export function calculateVargaSignIndex(vargaCode: VargaCode, siderealLongitude:
       // Movable signs: Start Aries (0)
       // Fixed signs: Start Leo (4)
       // Dual signs: Start Sagittarius (8)
-      const span = 30.0 / 16.0;
-      const part = Math.min(15, Math.floor(degInSign / span));
+      const { part, degreeInVargaSign } = calculateEqualVargaPart(degInSign, 30.0 / 16.0, 16);
       let startSign = 0;
       if (modality === 'Fixed') startSign = 4;
       else if (modality === 'Dual') startSign = 8;
       const targetSignIndex = (startSign + part) % 12;
-      return { signIndex: targetSignIndex, degreeInVargaSign: (degInSign % span) * 16 };
+      return { signIndex: targetSignIndex, degreeInVargaSign };
     }
 
     case 'D20': {
@@ -223,24 +221,22 @@ export function calculateVargaSignIndex(vargaCode: VargaCode, siderealLongitude:
       // Movable signs: Start Aries (0)
       // Fixed signs: Start Sagittarius (8)
       // Dual signs: Start Leo (4)
-      const span = 1.5;
-      const part = Math.min(19, Math.floor(degInSign / span));
+      const { part, degreeInVargaSign } = calculateEqualVargaPart(degInSign, 1.5, 20);
       let startSign = 0;
       if (modality === 'Fixed') startSign = 8;
       else if (modality === 'Dual') startSign = 4;
       const targetSignIndex = (startSign + part) % 12;
-      return { signIndex: targetSignIndex, degreeInVargaSign: (degInSign % span) * 20 };
+      return { signIndex: targetSignIndex, degreeInVargaSign };
     }
 
     case 'D24': {
       // Chaturvimshamsha / Siddhamsa (1°15' = 1.25°):
       // Odd signs: Start Leo (4)
       // Even signs: Start Cancer (3)
-      const span = 1.25;
-      const part = Math.min(23, Math.floor(degInSign / span));
+      const { part, degreeInVargaSign } = calculateEqualVargaPart(degInSign, 1.25, 24);
       const startSign = isOddSign ? 4 : 3;
       const targetSignIndex = (startSign + part) % 12;
-      return { signIndex: targetSignIndex, degreeInVargaSign: (degInSign % span) * 24 };
+      return { signIndex: targetSignIndex, degreeInVargaSign };
     }
 
     case 'D27': {
@@ -299,11 +295,10 @@ export function calculateVargaSignIndex(vargaCode: VargaCode, siderealLongitude:
       // Khavedamsha (0°45' = 0.75°):
       // Odd signs: Start Aries (0)
       // Even signs: Start Libra (6)
-      const span = 0.75;
-      const part = Math.min(39, Math.floor(degInSign / span));
+      const { part, degreeInVargaSign } = calculateEqualVargaPart(degInSign, 0.75, 40);
       const startSign = isOddSign ? 0 : 6;
       const targetSignIndex = (startSign + part) % 12;
-      return { signIndex: targetSignIndex, degreeInVargaSign: (degInSign % span) * 40 };
+      return { signIndex: targetSignIndex, degreeInVargaSign };
     }
 
     case 'D45': {
@@ -311,21 +306,19 @@ export function calculateVargaSignIndex(vargaCode: VargaCode, siderealLongitude:
       // Movable signs: Start Aries (0)
       // Fixed signs: Start Leo (4)
       // Dual signs: Start Sagittarius (8)
-      const span = 30.0 / 45.0;
-      const part = Math.min(44, Math.floor(degInSign / span));
+      const { part, degreeInVargaSign } = calculateEqualVargaPart(degInSign, 30.0 / 45.0, 45);
       let startSign = 0;
       if (modality === 'Fixed') startSign = 4;
       else if (modality === 'Dual') startSign = 8;
       const targetSignIndex = (startSign + part) % 12;
-      return { signIndex: targetSignIndex, degreeInVargaSign: (degInSign % span) * 45 };
+      return { signIndex: targetSignIndex, degreeInVargaSign };
     }
 
     case 'D60': {
       // Shashtiamsha (0°30' = 0.5°):
       // Standard Parashari PVR occupied-sign method:
       // Start from source sign, advances 1 sign per 0.5°
-      const span = 0.5;
-      const part = Math.min(59, Math.floor(degInSign / span));
+      const { part, degreeInVargaSign } = calculateEqualVargaPart(degInSign, 0.5, 60);
       const targetSignIndex = (sourceSignIndex + part) % 12;
       // BPHS reverses the named Shashtiamsha sequence for even signs.
       // The occupied-sign calculation remains the source-sign-plus-amsha
@@ -334,7 +327,7 @@ export function calculateVargaSignIndex(vargaCode: VargaCode, siderealLongitude:
       const devataName = D60_DEVATA_NAMES[devataIndex];
       return {
         signIndex: targetSignIndex,
-        degreeInVargaSign: (degInSign % span) * 60,
+        degreeInVargaSign,
         specialAmsha: devataName,
       };
     }

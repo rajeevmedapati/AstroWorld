@@ -8,8 +8,8 @@ import {
   birthProfileToUtcDate,
   localDateTimeToUtcDate,
   getLiveDailyPanchanga,
+  computeCanonicalChart,
 } from '../../shared/index.ts';
-import { validateBirthProfile } from '../src/ai_v2/schemas/birthProfile.ts';
 
 type Contract = {
   name: string;
@@ -111,22 +111,24 @@ const contracts: Contract[] = [
     name: 'Zero coordinates are preserved',
     run: () => {
       const profile = { ...baseProfile, latitude: 0, longitude: 0, timezone: 'UTC' };
-      const validation = validateBirthProfile(profile);
-      if (!validation.valid || !validation.data) {
-        throw new Error(validation.error || 'Expected zero coordinates to be valid.');
-      }
-      if (validation.data.latitude !== 0 || validation.data.longitude !== 0) {
+      const chart = computeCanonicalChart(profile);
+      if (chart.birthProfile.latitude !== 0 || chart.birthProfile.longitude !== 0) {
         throw new Error('Zero latitude/longitude were not preserved.');
       }
     },
   },
 
   {
-    name: 'Backend rejects calendar-invalid birth profile',
+    name: 'Canonical engine rejects calendar-invalid birth profile',
     run: () => {
-      const validation = validateBirthProfile({ ...baseProfile, month: 2, day: 31 });
-      if (validation.valid) {
-        throw new Error('Invalid calendar date passed backend validation.');
+      let threw = false;
+      try {
+        computeCanonicalChart({ ...baseProfile, month: 2, day: 31 });
+      } catch {
+        threw = true;
+      }
+      if (!threw) {
+        throw new Error('Invalid calendar date passed canonical engine validation.');
       }
     },
   },
@@ -147,11 +149,16 @@ const contracts: Contract[] = [
     },
   },
   {
-    name: 'Backend rejects invalid timezone birth profile',
+    name: 'Canonical engine rejects invalid timezone birth profile',
     run: () => {
-      const validation = validateBirthProfile({ ...baseProfile, timezone: 'America/Not_A_Zone' });
-      if (validation.valid) {
-        throw new Error('Invalid timezone passed backend validation.');
+      let threw = false;
+      try {
+        computeCanonicalChart({ ...baseProfile, timezone: 'America/Not_A_Zone' });
+      } catch {
+        threw = true;
+      }
+      if (!threw) {
+        throw new Error('Invalid timezone passed canonical engine validation.');
       }
     },
   },

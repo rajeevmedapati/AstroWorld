@@ -9,7 +9,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { MapPin, Sparkles, ArrowRight, User, ShieldCheck, CheckCircle2 } from 'lucide-react';
-import { BirthProfile, isDemoOrDummyName } from '../engine/types.ts';
+import { BirthProfile, isDemoOrDummyName } from '../engine/index.ts';
 import { CityAutocompleteInput } from './CityAutocompleteInput.tsx';
 import { VedicDatePicker } from './VedicDatePicker.tsx';
 import { VedicTimePicker } from './VedicTimePicker.tsx';
@@ -105,6 +105,10 @@ export const GenerateKundliSection: React.FC<GenerateKundliSectionProps> = ({
       return;
     }
 
+    const parsedLat = parseFloat(latitude);
+    const parsedLon = parseFloat(longitude);
+    const parsedSecondVal = parseInt(second, 10);
+
     const payload: BirthProfile = {
       name: name.trim(),
       day: parsedDay,
@@ -112,9 +116,9 @@ export const GenerateKundliSection: React.FC<GenerateKundliSectionProps> = ({
       year: parsedYear,
       hour: parsedHour,
       minute: parsedMinute,
-      second: parsedSecond,
-      latitude: parseFloat(latitude) || 28.6139,
-      longitude: parseFloat(longitude) || 77.2090,
+      second: Number.isFinite(parsedSecondVal) ? parsedSecondVal : 0,
+      latitude: Number.isFinite(parsedLat) ? parsedLat : 28.6139,
+      longitude: Number.isFinite(parsedLon) ? parsedLon : 77.2090,
       timezone: timezone || 'Asia/Kolkata',
       cityName: cityName.trim() || 'India',
       gender,

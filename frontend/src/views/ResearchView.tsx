@@ -5,8 +5,8 @@
  */
 
 import React, { useState } from 'react';
-import { AIInterpretationContext } from '../engine/types.ts';
-import { computeCanonicalChart, GOLDEN_BENCHMARK_PROFILE } from '../engine/canonicalChart.ts';
+import { AIInterpretationContext } from '../engine/index.ts';
+import { computeCanonicalChart, GOLDEN_BENCHMARK_PROFILE } from '../engine/index.ts';
 import { Terminal, CheckCircle2, XCircle, Code, ShieldCheck, Database, RefreshCw } from 'lucide-react';
 
 interface ResearchViewProps {

@@ -4,8 +4,8 @@
  */
 
 import React, { useState } from 'react';
-import { AIInterpretationContext } from '../engine/types.ts';
-import { calculateTransits } from '../engine/transits.ts';
+import { AIInterpretationContext } from '../engine/index.ts';
+import { calculateTransits } from '../engine/index.ts';
 import { Orbit, Calendar, Clock, AlertTriangle, ShieldCheck, Sparkles } from 'lucide-react';
 
 interface TransitsViewProps {
@@ -17,11 +17,16 @@ export const TransitsView: React.FC<TransitsViewProps> = ({ context }) => {
     new Date().toISOString().slice(0, 10)
   );
 
+  const safeTransitDate =
+    transitDateStr && !isNaN(new Date(`${transitDateStr}T12:00:00Z`).getTime())
+      ? new Date(`${transitDateStr}T12:00:00Z`)
+      : new Date();
+
   const activeTransits = calculateTransits(
     context.planets,
     context.ascendant.signIndex,
     context.ashtakavarga,
-    new Date(transitDateStr)
+    safeTransitDate
   );
 
   const handleQuickPreset = (offsetDays: number) => {

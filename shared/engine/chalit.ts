@@ -206,7 +206,7 @@ export function calculateChalitChart(
     let shiftDirection: 'FORWARD' | 'BACKWARD' | 'SAME' = 'SAME';
     if (shifted) {
       const diff = (assignedHouse - p.houseNumber + 12) % 12;
-      shiftDirection = diff === 1 ? 'FORWARD' : diff === 11 ? 'BACKWARD' : 'FORWARD';
+      shiftDirection = diff >= 1 && diff <= 6 ? 'FORWARD' : 'BACKWARD';
     }
 
     return {

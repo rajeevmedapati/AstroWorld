@@ -208,9 +208,9 @@ export function findPlanetSignIngresses(
 ): PlanetIngressEvent[] {
   const { from, to } = clampDateRange(fromUtc, toUtc);
   const events: PlanetIngressEvent[] = [];
-  const sampleStepMs = planet === 'Moon' ? MS_PER_DAY : planet === 'Sun' || planet === 'Mercury' || planet === 'Venus' || planet === 'Mars'
-    ? 2 * MS_PER_DAY
-    : 7 * MS_PER_DAY;
+  const sampleStepMs = planet === 'Moon' ? 0.5 * MS_PER_DAY : planet === 'Sun' || planet === 'Mercury' || planet === 'Venus' || planet === 'Mars'
+    ? MS_PER_DAY
+    : 4 * MS_PER_DAY;
 
   let prevDate = from;
   let prevLon = planetLongitude(planet, prevDate, ephemerisProvider);
@@ -219,7 +219,7 @@ export function findPlanetSignIngresses(
   for (let t = from.getTime() + sampleStepMs; t <= to.getTime(); t += sampleStepMs) {
     const date = new Date(Math.min(t, to.getTime()));
     const lon = planetLongitude(planet, date, ephemerisProvider);
-    let sign = Math.floor(lon / 30);
+    const sign = Math.floor(lon / 30);
 
     // Handle retrograde wrap: detect any sign change vs previous sample
     if (sign !== prevSign) {
@@ -249,7 +249,6 @@ export function findPlanetSignIngresses(
           precision: 'EXACT',
         });
       }
-      prevSign = targetSign;
     }
 
     prevDate = date;

@@ -1,7 +1,7 @@
 /**
  * ASTROWORLD — Dedicated Services View Page
  * Comprehensive catalog of all Vedic astrology calculation engines, divisional charts,
- * predictive systems, and AI astrologer modules.
+ * predictive systems, and life dossier reports.
  */
 
 import React, { useState } from 'react';
@@ -136,12 +136,12 @@ const ALL_SERVICES: ServiceCard[] = [
   },
   {
     tab: 'ai',
-    title: 'AI Astrologer (Grounded Vedic Intelligence)',
+    title: 'AI Astrologer (Developer Mode)',
     category: 'ai',
-    description: 'Interactive consultation powered by Gemini grounded in your exact computed canonical facts.',
+    description: 'Currently in Developer Mode while the platform runs exclusively on the core astrological calculation engine.',
     icon: Bot,
-    tag: 'AI POWERED',
-    details: ['Zero Hallucinations Guarantee', 'Fact -> Classical Rule -> Timing Sequence', 'Domain-specific consultations'],
+    tag: 'DEV MODE',
+    details: ['Currently in Developer Mode', 'Core Vedic Engines Active', 'Conversational Layer Offline'],
   },
 ];
 
@@ -153,6 +153,10 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
   const handleClick = (tab: ProductTab) => {
+    if (tab === 'ai') {
+      onSelectService(tab);
+      return;
+    }
     if (!isLoggedIn) {
       onRequireAuth(tab);
     } else {
@@ -177,7 +181,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
           Comprehensive Astrological Services
         </h1>
         <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-          Explore our complete suite of classical Vedic astrology calculation engines, harmonic divisional charts, planetary potency diagnostics, and grounded AI consultations.
+          Explore our complete suite of classical Vedic astrology calculation engines, harmonic divisional charts, planetary potency diagnostics, and deterministic life dossiers.
         </p>
       </div>
 
@@ -188,7 +192,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
           { id: 'charts', label: 'Charts & Vargas' },
           { id: 'timing', label: 'Dasha & Transits' },
           { id: 'strength', label: 'Shadbala & Yogas' },
-          { id: 'ai', label: 'Reports & AI Astrologer' },
+          { id: 'ai', label: 'Reports & Dev Mode' },
         ].map((cat) => (
           <button
             key={cat.id}

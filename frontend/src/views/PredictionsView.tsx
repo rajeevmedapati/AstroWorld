@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { AIInterpretationContext } from '../engine/types.ts';
+import { AIInterpretationContext } from '../engine/index.ts';
 import { TrendingUp, Clock, AlertCircle, CheckCircle2, ShieldAlert } from 'lucide-react';
 
 interface PredictionsViewProps {

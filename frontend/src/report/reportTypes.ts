@@ -9,7 +9,7 @@ import {
   ZodiacSign,
   PanchangaFacts,
   AIInterpretationContext,
-} from '../engine/types.ts';
+} from '../engine/index.ts';
 
 export type ReportProfile = 'compact' | 'standard' | 'detailed' | 'professional';
 export type ChartStylePreference = 'north-diamond' | 'south-square';

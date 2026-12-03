@@ -313,6 +313,13 @@ export interface ShadbalaCalculationOptions {
   birthDateUtc?: Date;
   latitude?: number;
   longitude?: number;
+  timezone?: string;
+  sunriseUtc?: Date;
+  sunsetUtc?: Date;
+  prevSunsetUtc?: Date;
+  nextSunriseUtc?: Date;
+  solarDayWeekday?: number;
+  obliquityDeg?: number;
   cusps?: {
     ascendant: number;
     mc?: number;
@@ -448,7 +455,7 @@ export interface DoshaFact {
 }
 
 export interface CharaKaraka {
-  role: 'AK' | 'AmK' | 'BK' | 'MK' | 'PK' | 'GK' | 'DK';
+  role: 'AK' | 'AmK' | 'BK' | 'MK' | 'PiK' | 'PK' | 'GK' | 'DK';
   roleName: string;
   planet: PlanetName;
   degreeInSign: number;
@@ -568,10 +575,30 @@ export interface TimingSignal {
   summary: string;
 }
 
+export interface CalculationManifest {
+  engineName: 'astronomy-engine' | 'swiss-ephemeris';
+  engineVersion: string;
+  ephemerisDataset: 'analytical-vsop87-elp2000' | 'jpl-de431-de441';
+  zodiacType: 'sidereal' | 'tropical';
+  ayanamshaSystem: 'Lahiri_Chitrapaksha';
+  ayanamshaDegrees: number;
+  houseSystem: 'WholeSign_SripathiChalit';
+  lunarNodeType: 'MeanNode' | 'TrueNode';
+  nutationApplied: boolean;
+  timeScaleUsed: 'UT1' | 'TT_TDT';
+  timezoneIana: string;
+  utcOffsetSeconds: number;
+  isDstActive: boolean;
+  observerLatitude: number;
+  observerLongitude: number;
+  computedAtUtcIso: string;
+  licenseComplianceMode: 'MIT_OPEN' | 'AGPL_OR_COMMERCIAL_SWISSEPH';
+}
+
 export interface AIInterpretationContext {
   schemaVersion: '1.0';
-  /** Astronomical provider snapshot used for the natal calculation when available. */
   ephemeris?: import('./ephemeris.ts').SiderealEphemerisSnapshot;
+  calculationManifest?: CalculationManifest;
   generatedAtIso: string;
   birthProfile: BirthProfile;
   ascendant: AscendantInfo;

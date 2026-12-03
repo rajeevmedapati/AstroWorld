@@ -302,7 +302,9 @@ export function calculateYogasAndDoshas(
   const isManglik = isManglikFromLagna || isManglikFromMoon;
 
   const mitigating: string[] = [];
-  if (mars.sign === 'Aries') mitigating.push('Mars is in its own sign (Aries), substantially neutralizing adverse fire.');
+  if (mars.sign === 'Aries' || mars.sign === 'Scorpio' || mars.sign === 'Capricorn') {
+    mitigating.push(`Mars is in ${mars.sign === 'Capricorn' ? 'its exaltation sign (Capricorn)' : `its own sign (${mars.sign})`}, substantially neutralizing adverse fire.`);
+  }
   // Aspect cancellations
   const isJupAspectingMars = hasParashariFullAspect(jupiter, mars);
   if (isJupAspectingMars) mitigating.push('Jupiter has a classical full Parashari aspect on Mars; this is recorded as a mitigation factor, not a cancellation.');
@@ -327,20 +329,32 @@ export function calculateYogasAndDoshas(
   });
 
   // 2. Kala Sarpa / Amrita Yoga check
-  // Are all 7 planets situated on one side of Rahu-Ketu axis?
-  const rahuSignIdx = rahu.signIndex;
-  const ketuSignIdx = ketu.signIndex;
+  // Are all 7 planets situated on one side of the Rahu-Ketu longitudinal axis?
+  const normLon = (v: number): number => ((v % 360) + 360) % 360;
+  // Use exact siderealLongitude whenever consistent with signIndex; fall back to
+  // signIndex if a synthetic caller mutated signIndex without recomputing longitude.
+  const effectiveLon = (p: PlanetPosition): number => {
+    const lon = normLon(p.siderealLongitude);
+    return Math.floor(lon / 30) === p.signIndex
+      ? lon
+      : normLon(p.signIndex * 30 + (Number.isFinite(p.degreeInSign) ? p.degreeInSign : 15));
+  };
+  const rahuLon = effectiveLon(rahu);
+  const ketuLon = effectiveLon(ketu);
+  const ketuSpan = normLon(ketuLon - rahuLon);
   const classicalPlanets = [sun, moon, mars, mercury, jupiter, venus, saturn];
-  const rahuDistances = classicalPlanets.map(
-    (p) => (p.signIndex - rahuSignIdx + 12) % 12,
-  );
 
-  // A school-dependent Kala Sarpa test must accept either orientation of the
-  // Rahu-Ketu half-axis; the previous one-direction test produced false
-  // negatives when all seven grahas occupied the opposite half.
-  const nodesAreOpposite = ((ketuSignIdx - rahuSignIdx + 12) % 12) === 6;
-  const allWithinFirstHalf = rahuDistances.every((diff) => diff <= 6);
-  const allWithinSecondHalf = rahuDistances.every((diff) => diff >= 6);
+  // A school-dependent Kala Sarpa test accepts either longitudinal half-axis
+  // bounded strictly by Rahu and Ketu ecliptic longitudes.
+  const nodesAreOpposite = Math.abs(ketuSpan - 180) < 1.0;
+  const allWithinFirstHalf = classicalPlanets.every((p) => {
+    const rel = normLon(effectiveLon(p) - rahuLon);
+    return rel <= ketuSpan + 1e-9;
+  });
+  const allWithinSecondHalf = classicalPlanets.every((p) => {
+    const rel = normLon(effectiveLon(p) - rahuLon);
+    return rel >= ketuSpan - 1e-9 || rel <= 1e-9;
+  });
   const allOneSide = nodesAreOpposite && (allWithinFirstHalf || allWithinSecondHalf);
 
   doshas.push({

@@ -136,9 +136,9 @@ export const VedicDatePicker: React.FC<VedicDatePickerProps> = ({
     ? `${parsedDay} ${MONTH_NAMES[parsedMonth - 1]} ${parsedYear}`
     : null;
 
-  // Generate Year range (1900 to 2030)
+  // Generate Year range (2050 down to 1850)
   const yearOptions: number[] = [];
-  for (let y = 2030; y >= 1900; y--) {
+  for (let y = 2050; y >= 1850; y--) {
     yearOptions.push(y);
   }
 

@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { PanchangaFacts } from '../engine/types.ts';
+import { PanchangaFacts } from '../engine/index.ts';
 import { Sparkles, Compass, Moon, Sun, ArrowRight, Activity } from 'lucide-react';
 
 interface PanchangaStripProps {

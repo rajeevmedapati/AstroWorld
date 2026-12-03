@@ -16,7 +16,9 @@
     "jsx": "react-jsx",
     "paths": {
       "@shared/*": ["../shared/*"],
-      "@shared": ["../shared/index.ts"]
+      "@shared": ["../shared/index.ts"],
+      "@astroworld/shared/*": ["../shared/*"],
+      "@astroworld/shared": ["../shared/index.ts"]
     }
   },
   "include": ["src", "../shared"]

@@ -8,11 +8,15 @@ import * as Astronomy from 'astronomy-engine';
 import {
   birthProfileToUtcDate,
   calculateAscendant,
+  calculateLahiriAyanamsha,
+  calculateMeanObliquityDeg,
+  calculatePlanetaryPositions,
+  computeLocalMeanTimeHours,
+  computeTimezoneMetadataAtUtc,
   formatDMS,
   getNakshatraAndPada,
+  localDateTimeToUtcDate,
   normalizeDegrees,
-  calculateLahiriAyanamsha,
-  calculatePlanetaryPositions,
 } from './astronomy.ts';
 import { calculateAshtakavarga } from './ashtakavarga.ts';
 import { getParashariAspectHouses } from './aspects.ts';
@@ -28,6 +32,7 @@ import { calculateTransits } from './transits.ts';
 import {
   AIInterpretationContext,
   BirthProfile,
+  CalculationManifest,
   HouseInfo,
   PanchangaFacts,
   PlanetName,
@@ -289,23 +294,92 @@ export function computeCanonicalChart(
   // 7. Shodashavargas (All 16 Divisional Charts)
   const vargas = generateAllShodashavargas(ascendant.siderealLongitude, planets);
 
+  const timezone = profile.timezone || 'Asia/Kolkata';
+  const tzMeta = computeTimezoneMetadataAtUtc(birthUtcDate, timezone);
+  const lmtHour = computeLocalMeanTimeHours(birthUtcDate, profile.longitude);
+  const ephemerisSource = ephemerisSnapshot?.source ?? ephemerisProvider?.source ?? 'astronomy-engine';
+
   // 7b. Sripathi Bhava Chalit Chart (Deepak Kapoor Chapter 11)
-  const midheaven = calculateMidheaven(astroTime, profile.longitude, ayanamsha);
+  const midheaven =
+    typeof ephemerisSnapshot?.mcSiderealLongitude === 'number'
+      ? { siderealLongitude: ephemerisSnapshot.mcSiderealLongitude }
+      : calculateMidheaven(astroTime, profile.longitude, ayanamsha);
   const chalit = calculateChalitChart(planets, ascendant, midheaven.siderealLongitude);
 
-  // 8. Panchanga
+  // 8. Panchanga (pass actual geographic observer + timezone for accurate sunrise, sunset & Vara)
   const panchanga = calculatePanchanga(
     planets,
     birthUtcDate,
     ayanamsha,
-    undefined,
+    {
+      latitude: profile.latitude,
+      longitude: profile.longitude,
+      timezone,
+    },
     ephemerisProvider,
   );
 
-  // 8b. Classical Upgrahas (Deepak Kapoor Chapter 13)
+  // 8b. Enclosing Solar Horizon Window (day vs pre-sunrise/post-sunset night & solar sunrise-to-sunrise weekday)
   const sun = planets.find((p) => p.name === 'Sun')!;
   const sunriseDate = panchanga?.sunriseUtc ? new Date(panchanga.sunriseUtc) : undefined;
   const sunsetDate = panchanga?.sunsetUtc ? new Date(panchanga.sunsetUtc) : undefined;
+
+  const findSolarEvent = (anchorUtc: Date, event: 'RISE' | 'SET'): Date | undefined => {
+    if (Math.abs(profile.latitude) >= 89.5) return undefined;
+    if (ephemerisProvider) {
+      return ephemerisProvider.getHorizonEvent(anchorUtc, 'Sun', event, {
+        latitude: profile.latitude,
+        longitude: profile.longitude,
+      }) ?? undefined;
+    }
+    try {
+      const obs = new Astronomy.Observer(profile.latitude, profile.longitude, 0);
+      const res = Astronomy.SearchRiseSet(Astronomy.Body.Sun, obs, event === 'RISE' ? 1 : -1, Astronomy.MakeTime(anchorUtc), 2);
+      return res ? res.date : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
+  let prevSunsetUtc: Date | undefined;
+  let nextSunriseUtc: Date | undefined;
+  let solarDayWeekday = tzMeta.civilWeekday0to6;
+  let isDayBirthSolar: boolean | undefined;
+
+  if (sunriseDate && sunsetDate && !Number.isNaN(sunriseDate.getTime()) && !Number.isNaN(sunsetDate.getTime())) {
+    const bMs = birthUtcDate.getTime();
+    const rMs = sunriseDate.getTime();
+    const sMs = sunsetDate.getTime();
+    isDayBirthSolar = bMs >= rMs && bMs < sMs;
+
+    if (bMs < rMs) {
+      const civilDateParts = new Intl.DateTimeFormat('en-US', {
+        timeZone: timezone,
+        year: 'numeric',
+        month: 'numeric',
+        day: 'numeric',
+      }).formatToParts(birthUtcDate);
+      const cp: Record<string, number> = {};
+      for (const part of civilDateParts) {
+        if (part.type !== 'literal') cp[part.type] = parseInt(part.value, 10);
+      }
+      const todayMid = localDateTimeToUtcDate(cp.year, cp.month, cp.day, 0, 0, 0, timezone);
+      const prevRise = findSolarEvent(new Date(todayMid.getTime() - 24 * 3600000), 'RISE');
+      prevSunsetUtc = findSolarEvent(new Date(todayMid.getTime() - 12 * 3600000), 'SET');
+      if (prevRise) {
+        solarDayWeekday = computeTimezoneMetadataAtUtc(prevRise, timezone).civilWeekday0to6;
+      } else {
+        solarDayWeekday = (tzMeta.civilWeekday0to6 + 6) % 7;
+      }
+    } else {
+      solarDayWeekday = computeTimezoneMetadataAtUtc(sunriseDate, timezone).civilWeekday0to6;
+      if (bMs >= sMs) {
+        nextSunriseUtc = findSolarEvent(new Date(sunsetDate.getTime() + 2 * 3600000), 'RISE');
+      }
+    }
+  }
+
+  // 8c. Classical Upgrahas (Deepak Kapoor Chapter 13)
   const upgrahas = calculateAllUpgrahas(
     sun.siderealLongitude,
     ascendant.signIndex,
@@ -314,7 +388,9 @@ export function computeCanonicalChart(
     profile.longitude,
     ayanamsha,
     sunriseDate,
-    sunsetDate
+    sunsetDate,
+    timezone,
+    ephemerisProvider
   );
 
   // 9. Vimshottari Dasha
@@ -330,11 +406,18 @@ export function computeCanonicalChart(
   const strength = calculateStrengthFacts(
     planets,
     ascendant.signIndex,
-    profile.hour + profile.minute / 60 + (profile.second || 0) / 3600,
+    lmtHour,
     bhavaMadhyasArray,
     {
       birthDateUtc: birthUtcDate,
       ayanamsha,
+      timezone,
+      sunriseUtc: sunriseDate,
+      sunsetUtc: sunsetDate,
+      prevSunsetUtc,
+      nextSunriseUtc,
+      solarDayWeekday,
+      obliquityDeg: calculateMeanObliquityDeg(astroTime),
       cusps: {
         ascendant: ascendant.siderealLongitude,
         mc: chalit.midheaven.longitude,
@@ -384,8 +467,29 @@ export function computeCanonicalChart(
     houses,
     vargas,
     panchanga?.tithi?.number || 1,
-    birthUtcDate.getUTCDay()
+    solarDayWeekday,
+    isDayBirthSolar
   );
+
+  const calculationManifest: CalculationManifest = {
+    engineName: ephemerisSource,
+    engineVersion: ephemerisSnapshot?.ephemerisVersion || (ephemerisSource === 'astronomy-engine' ? 'astronomy-engine-2.1.19' : 'swiss-ephemeris'),
+    ephemerisDataset: ephemerisSource === 'swiss-ephemeris' ? 'jpl-de431-de441' : 'analytical-vsop87-elp2000',
+    zodiacType: 'sidereal',
+    ayanamshaSystem: 'Lahiri_Chitrapaksha',
+    ayanamshaDegrees: ayanamsha,
+    houseSystem: 'WholeSign_SripathiChalit',
+    lunarNodeType: 'MeanNode',
+    nutationApplied: false,
+    timeScaleUsed: 'UT1',
+    timezoneIana: timezone,
+    utcOffsetSeconds: tzMeta.offsetSeconds,
+    isDstActive: tzMeta.isDstActive,
+    observerLatitude: profile.latitude,
+    observerLongitude: profile.longitude,
+    computedAtUtcIso: new Date().toISOString(),
+    licenseComplianceMode: ephemerisSource === 'swiss-ephemeris' ? 'AGPL_OR_COMMERCIAL_SWISSEPH' : 'MIT_OPEN',
+  };
 
   const evidencePool = buildEvidencePool(
     ascendant,
@@ -408,6 +512,7 @@ export function computeCanonicalChart(
     schemaVersion: '1.0',
     generatedAtIso: new Date().toISOString(),
     ephemeris: ephemerisSnapshot,
+    calculationManifest,
     birthProfile: profile,
     ascendant,
     planets,

@@ -5,8 +5,8 @@
  */
 
 import React from 'react';
-import { AIInterpretationContext } from '../engine/types.ts';
-import { ZODIAC_SIGNS } from '../engine/constants.ts';
+import { AIInterpretationContext } from '../engine/index.ts';
+import { ZODIAC_SIGNS } from '../engine/index.ts';
 import { Grid3X3, CheckCircle, AlertCircle, Shield } from 'lucide-react';
 
 interface AshtakavargaViewProps {

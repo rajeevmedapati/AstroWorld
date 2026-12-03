@@ -5,7 +5,7 @@
  */
 
 import React, { useState } from 'react';
-import { AIInterpretationContext } from '../engine/types.ts';
+import { AIInterpretationContext } from '../engine/index.ts';
 import { Clock, ChevronRight, ChevronDown, Calendar, Sparkles, CheckCircle2 } from 'lucide-react';
 
 interface DashaViewProps {

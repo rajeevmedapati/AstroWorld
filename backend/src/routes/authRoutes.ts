@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { supabase } from '../services/supabaseService.ts';
 import { createAuthClient } from '../services/authClient.ts';
+import { resolveSafeClientOrigin } from '../utils/originAllowlist.ts';
 import {
   authenticateRequest,
   clearAuthSessionCookies,
@@ -160,8 +161,7 @@ authRouter.post('/login', async (req: Request, res: Response) => {
       .maybeSingle();
 
     if (!existingProfile) {
-      console.warn(`[Auth Login Guard] User ${userId} has no record in public.profiles (profile deleted). Purging auth credentials.`);
-      await supabase.auth.admin.deleteUser(userId);
+      console.warn(`[Auth Login Guard] User ${userId} has no record in public.profiles (profile deleted).`);
       clearAuthSessionCookies(res);
       return res.status(401).json({
         success: false,
@@ -196,13 +196,15 @@ authRouter.get('/google', async (req: Request, res: Response) => {
   try {
     const authClient = createAuthClient();
 
-    // Determine client origin for the OAuth callback
-    const clientOrigin =
-      (req.query.origin as string) ||
-      req.get('origin') ||
-      (req.get('referer') ? new URL(req.get('referer')!).origin : null) ||
-      process.env.APP_URL ||
-      'http://localhost:5173';
+    // Resolve client origin strictly from allowlist to prevent open redirect / OAuth callback poisoning
+    const clientOrigin = resolveSafeClientOrigin(
+      [
+        typeof req.query.origin === 'string' ? req.query.origin : null,
+        req.get('origin'),
+        req.get('referer'),
+      ],
+      req.get('host'),
+    );
 
     const redirectUri = `${clientOrigin.replace(/\/+$/, '')}/api/auth/callback`;
 
@@ -245,10 +247,14 @@ authRouter.get('/google', async (req: Request, res: Response) => {
 
 // Google OAuth Redirect Callback Endpoint
 authRouter.get('/callback', async (req: Request, res: Response) => {
-  const clientOrigin =
-    process.env.APP_URL ||
-    (req.get('referer') ? new URL(req.get('referer')!).origin : null) ||
-    'http://localhost:5173';
+  const clientOrigin = resolveSafeClientOrigin(
+    [
+      process.env.APP_URL,
+      process.env.PUBLIC_WEB_ORIGIN,
+      req.get('referer'),
+    ],
+    req.get('host'),
+  );
 
   try {
     const code = req.query.code as string | undefined;
@@ -386,7 +392,6 @@ authRouter.get('/session', authenticateRequest, async (req: Request, res: Respon
 
     if (!profile) {
       console.warn(`[Auth Session Guard] User ${userId} was deleted from public.profiles. Invalidating session.`);
-      await supabase.auth.admin.deleteUser(userId);
       clearAuthSessionCookies(res);
       return res.status(401).json({
         success: false,
@@ -447,33 +452,72 @@ authRouter.post('/forgot-password', async (req: Request, res: Response) => {
   }
 });
 
+// GDPR Data Portability Export (Returns all user-scoped records without auth secrets)
+authRouter.get('/export', authenticateRequest, async (req: Request, res: Response) => {
+  try {
+    const { userId } = getAuthenticatedUser(req);
+    const [
+      profileRes,
+      chartsRes,
+      bookmarksRes,
+    ] = await Promise.all([
+      supabase.from('profiles').select('id, email, full_name, preferred_chart_style, created_at, updated_at').eq('id', userId).maybeSingle(),
+      supabase.from('kundli_charts').select('*').eq('user_id', userId),
+      supabase.from('user_bookmarks').select('*').eq('user_id', userId),
+    ]);
+
+    res.setHeader('Content-Disposition', 'attachment; filename="astroworld-data-export.json"');
+    return res.json({
+      success: true,
+      exportedAtUtc: new Date().toISOString(),
+      userId,
+      data: {
+        profile: profileRes.data || null,
+        kundliCharts: chartsRes.data || [],
+        bookmarks: bookmarksRes.data || [],
+      },
+    });
+  } catch (err: any) {
+    console.error('[Auth GDPR Export] unexpected error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to export user data.' });
+  }
+});
+
 // Delete User Account (Purges all data everywhere and permanently deletes auth credentials)
 authRouter.delete('/account', authenticateRequest, async (req: Request, res: Response) => {
   try {
     const { userId } = getAuthenticatedUser(req);
 
-    // 1. Delete from profiles (which cascades through all user data tables in PostgreSQL)
+    // 1. Explicitly purge child user tables first so deletion succeeds cleanly even if
+    // any auxiliary table lacks ON DELETE CASCADE, then delete public.profiles (cascades & triggers auth removal).
+    const dependentTables = [
+      'user_bookmarks',
+      'kundli_charts',
+    ];
+    for (const table of dependentTables) {
+      const { error: childErr } = await supabase.from(table).delete().eq('user_id', userId);
+      if (childErr && !childErr.message?.includes('does not exist')) {
+        console.error(`[Delete Account Table Error] ${table}:`, childErr.message);
+        return res.status(500).json({ success: false, error: 'Failed to purge user account records completely.' });
+      }
+    }
+
     const { error: profileErr } = await supabase
       .from('profiles')
       .delete()
       .eq('id', userId);
 
     if (profileErr) {
-      console.warn('[Delete Account Profile Warning]:', profileErr.message);
+      console.error('[Delete Account Profile Error]:', profileErr.message);
+      return res.status(500).json({ success: false, error: 'Failed to delete user profile.' });
     }
 
-    // 2. Delete user from auth.users via admin API so they can NEVER login again with these credentials
-    const { error: adminErr } = await supabase.auth.admin.deleteUser(userId);
-    if (adminErr) {
-      console.warn('[Delete Account Auth Admin Warning]:', adminErr.message);
-    }
-
-    // 3. Clear all authentication cookies
+    // 2. Clear all authentication & guest cookies
     clearAuthSessionCookies(res);
 
     return res.json({
       success: true,
-      message: 'User account and all associated astrological charts, AI consultations, messages, and memories have been permanently deleted. You must sign up anew to use the platform.',
+      message: 'User account and all associated astrological charts and bookmarks have been permanently deleted. You must sign up anew to use the platform.',
     });
   } catch (err) {
     console.error('[Delete Account] unexpected error:', err);

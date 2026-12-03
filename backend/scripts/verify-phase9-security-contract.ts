@@ -33,10 +33,9 @@ const files = {
   authMiddleware: read('backend/src/middleware/authMiddleware.ts'),
   authRoutes: read('backend/src/routes/authRoutes.ts'),
   chartRoutes: read('backend/src/routes/chartRoutes.ts'),
-  aiRoutes: read('backend/src/ai_v2/routes/aiV2Routes.ts'),
+  astrologyRoutes: read('backend/src/routes/astrologyRoutes.ts'),
   server: read('backend/src/server.ts'),
   frontendAuth: read('frontend/src/lib/supabase.ts'),
-  frontendAi: read('frontend/src/services/aiV2ApiClient.ts'),
   frontendCharts: read('frontend/src/services/chartService.ts'),
   authView: read('frontend/src/views/AuthView.tsx'),
 };
@@ -48,7 +47,6 @@ const protectedBackendRoutes = [
   read('backend/src/routes/authRoutes.ts'),
   read('backend/src/routes/chartRoutes.ts'),
   read('backend/src/routes/astrologyRoutes.ts'),
-  read('backend/src/ai_v2/routes/aiV2Routes.ts'),
 ].join('\n');
 
 type Contract = {
@@ -64,29 +62,19 @@ const contracts: Contract[] = [
     detail: 'authMiddleware must verify the presented access token with Supabase Auth.',
   },
   {
-    name: 'Authenticated user id is server-derived',
-    pass: files.aiRoutes.includes('getAuthenticatedUser(req)') && !files.aiRoutes.includes('function getRequestUserId'),
-    detail: 'AI routes must use verified request identity, never a client user-id resolver.',
+    name: 'Protected routes use verified identity',
+    pass: files.astrologyRoutes.includes('authenticateRequest') && files.chartRoutes.includes('getAuthenticatedUser(req)'),
+    detail: 'Protected routes must use verified request identity.',
   },
   {
-    name: 'AI routes never trust x-user-id',
-    pass: !files.aiRoutes.includes('x-user-id') && !protectedBackendRoutes.includes("headers['x-user-id']"),
-    detail: 'The deprecated x-user-id authorization header must not exist in the AI route.',
+    name: 'Protected routes never trust x-user-id',
+    pass: !protectedBackendRoutes.includes('x-user-id') && !protectedBackendRoutes.includes("headers['x-user-id']"),
+    detail: 'The deprecated x-user-id authorization header must not exist in backend routes.',
   },
   {
-    name: 'AI routes never fall back to default_user',
-    pass: !files.aiRoutes.includes('default_user'),
-    detail: 'No protected AI route may invent an identity when authentication is absent.',
-  },
-  {
-    name: 'AI mutation routes enforce authentication middleware',
-    pass: files.aiRoutes.includes('aiV2Router.use(authenticateRequest)'),
-    detail: 'All protected AI routes must pass through the verified auth boundary.',
-  },
-  {
-    name: 'Metrics endpoint is admin protected',
-    pass: files.aiRoutes.includes("aiV2Router.get('/metrics', requireAdmin"),
-    detail: 'Operational metrics should not be publicly exposed.',
+    name: 'Protected routes never fall back to default_user',
+    pass: !protectedBackendRoutes.includes('default_user'),
+    detail: 'No protected route may invent an identity when authentication is absent.',
   },
   {
     name: 'Chart routes use verified identity',
@@ -152,7 +140,6 @@ const contracts: Contract[] = [
   {
     name: 'Frontend uses credentialed fetch',
     pass: files.frontendAuth.includes("credentials: 'include'") &&
-      files.frontendAi.includes("credentials: 'include'") &&
       files.frontendCharts.includes("credentials: 'include'"),
     detail: 'Cross-origin deployments require session cookies to be included.',
   },

@@ -5,11 +5,11 @@
  */
 
 import React, { useState, useMemo } from 'react';
-import { AIInterpretationContext } from '../engine/types.ts';
+import { AIInterpretationContext } from '../engine/index.ts';
 import {
   calculateComprehensiveDailyPanchanga,
   ComprehensiveDailyPanchanga,
-} from '../engine/panchanga.ts';
+} from '../engine/index.ts';
 import {
   Calendar,
   Sun,
@@ -170,7 +170,7 @@ export const PanchangaView: React.FC<PanchangaViewProps> = ({ context }) => {
                 <Calendar size={13} className="text-slate-400" />
                 <input
                   type="date"
-                  value={selectedDate.toISOString().split('T')[0]}
+                  value={`${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`}
                   onChange={(e) => {
                     if (e.target.value) {
                       const [y, m, d] = e.target.value.split('-').map(Number);

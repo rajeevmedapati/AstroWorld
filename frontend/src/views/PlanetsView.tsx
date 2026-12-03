@@ -5,8 +5,8 @@
  */
 
 import React from 'react';
-import { AIInterpretationContext, PlanetName } from '../engine/types.ts';
-import { SANSKRIT_PLANET_NAMES, SANSKRIT_SIGNS } from '../engine/constants.ts';
+import { AIInterpretationContext, PlanetName } from '../engine/index.ts';
+import { SANSKRIT_PLANET_NAMES, SANSKRIT_SIGNS } from '../engine/index.ts';
 import { Orbit, Compass, Activity, Shield, Award } from 'lucide-react';
 
 interface PlanetsViewProps {

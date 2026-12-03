@@ -30,8 +30,16 @@ export function formatDMS(deg: number): string {
  * Precession rate: 5029.0966 arcseconds per Julian century (IAU standard).
  * High-precision planetary ephemeris computed using astronomy-engine (Don Cross mechanics).
  */
+function toAstroTime(time: Date | Astronomy.AstroTime | any): Astronomy.AstroTime {
+  if (time && typeof time.ut === 'number') {
+    return time as Astronomy.AstroTime;
+  }
+  return Astronomy.MakeTime(time instanceof Date ? time : new Date(time));
+}
+
 export function calculateLahiriAyanamsha(time: any): number {
-  const t = time.ut / 36525.0; // Julian centuries from J2000.0
+  const astroTime = toAstroTime(time);
+  const t = astroTime.ut / 36525.0; // Julian centuries from J2000.0
   const ayanamsha = 23.8570922 + (5029.0966 * t + 1.1116 * t * t) / 3600.0;
   return ayanamsha;
 }
@@ -279,6 +287,52 @@ export function getNakshatraAndPada(siderealLongitude: number): {
   };
 }
 
+export function calculateMeanObliquityDeg(time: any): number {
+  const astroTime = toAstroTime(time);
+  const t = astroTime.ut / 36525.0;
+  return 23.4392911 - (46.815 * t) / 3600.0;
+}
+
+export function computeTimezoneMetadataAtUtc(
+  utcDate: Date,
+  timezone: string = 'Asia/Kolkata',
+): {
+  offsetSeconds: number;
+  isDstActive: boolean;
+  civilWeekday0to6: number;
+} {
+  const tz = timezone || 'Asia/Kolkata';
+  const utcMs = utcDate.getTime();
+  const offsetMs = timezoneOffsetMillisAtUtc(utcMs, tz);
+  const offsetSeconds = Math.round(offsetMs / 1000);
+
+  const year = utcDate.getUTCFullYear();
+  const janOffset = timezoneOffsetMillisAtUtc(Date.UTC(year, 0, 1, 12, 0, 0), tz);
+  const julOffset = timezoneOffsetMillisAtUtc(Date.UTC(year, 6, 1, 12, 0, 0), tz);
+  const stdOffset = Math.min(janOffset, julOffset);
+  const isDstActive = janOffset !== julOffset && offsetMs !== stdOffset;
+
+  const weekdayName = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    weekday: 'long',
+  }).format(utcDate);
+  const weekdayMap: Record<string, number> = {
+    Sunday: 0, Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5, Saturday: 6,
+  };
+  const civilWeekday0to6 = weekdayMap[weekdayName] ?? utcDate.getUTCDay();
+
+  return { offsetSeconds, isDstActive, civilWeekday0to6 };
+}
+
+export function computeLocalMeanTimeHours(utcDate: Date, longitudeDeg: number): number {
+  const utcHours =
+    utcDate.getUTCHours() +
+    utcDate.getUTCMinutes() / 60 +
+    utcDate.getUTCSeconds() / 3600 +
+    utcDate.getUTCMilliseconds() / 3600000;
+  return ((utcHours + longitudeDeg / 15.0) % 24 + 24) % 24;
+}
+
 /**
  * Calculate Vedic Ascendant (Lagna) for a given time and geographic location.
  */
@@ -286,11 +340,12 @@ export function calculateAscendant(time: any, lat: number, lon: number, ayanamsh
   const gmst = Astronomy.SiderealTime(time);
   const lstHours = (gmst + lon / 15.0 + 24.0) % 24.0;
   const ramcRad = (lstHours * 15.0 * Math.PI) / 180.0;
-  const latRad = (lat * Math.PI) / 180.0;
+  // Clamp away from exact +-90 poles to prevent tan() infinity/NaN singularities.
+  const safeLat = Math.max(-89.9999, Math.min(89.9999, lat));
+  const latRad = (safeLat * Math.PI) / 180.0;
 
-  // True obliquity of ecliptic
-  const t = time.ut / 36525.0;
-  const epsDeg = 23.4392911 - (46.815 * t) / 3600.0;
+  // Mean obliquity of ecliptic
+  const epsDeg = calculateMeanObliquityDeg(time);
   const epsRad = (epsDeg * Math.PI) / 180.0;
 
   // Ascendant formula (Meeus)

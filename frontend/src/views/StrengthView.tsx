@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { AIInterpretationContext } from '../engine/types.ts';
+import { AIInterpretationContext } from '../engine/index.ts';
 import { Shield, BarChart3, Activity, Award, CheckCircle } from 'lucide-react';
 
 interface StrengthViewProps {

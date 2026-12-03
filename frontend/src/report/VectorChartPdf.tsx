@@ -4,8 +4,8 @@
  */
 
 import React from 'react';
-import { ZodiacSign } from '../engine/types.ts';
-import { ZODIAC_SIGNS } from '../engine/constants.ts';
+import { ZodiacSign } from '../engine/index.ts';
+import { ZODIAC_SIGNS } from '../engine/index.ts';
 import { ChartStylePreference, VectorChartHouseEntry } from './reportTypes.ts';
 
 interface VectorChartPdfProps {

@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useMemo } from 'react';
-import { AIInterpretationContext } from '../engine/types.ts';
+import { AIInterpretationContext } from '../engine/index.ts';
 import { ReportProfile, ChartStylePreference } from '../report/reportTypes.ts';
 import { buildAstroWorldReportDocument } from '../report/reportEngine.ts';
 import { ReportDocumentRenderer } from '../report/ReportDocumentRenderer.tsx';
@@ -20,7 +20,7 @@ import {
   BookOpen,
 } from 'lucide-react';
 
-import { detectRegionalChartStyle } from '../engine/canonicalChart.ts';
+import { detectRegionalChartStyle } from '../engine/index.ts';
 
 interface ReportViewProps {
   context: AIInterpretationContext;

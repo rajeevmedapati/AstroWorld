@@ -5,7 +5,7 @@
  */
 
 import React, { useState } from 'react';
-import { AIInterpretationContext } from '../engine/types.ts';
+import { AIInterpretationContext } from '../engine/index.ts';
 import { Zap, ShieldAlert, Award, BookOpen, CheckCircle, AlertTriangle } from 'lucide-react';
 
 interface YogasViewProps {

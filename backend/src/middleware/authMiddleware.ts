@@ -32,9 +32,51 @@ export const AUTH_ACCESS_COOKIE = 'aw_access_token';
 export const AUTH_REFRESH_COOKIE = 'aw_refresh_token';
 export const AUTH_CSRF_COOKIE = 'aw_csrf_token';
 export const AUTH_REMEMBER_COOKIE = 'aw_remember';
+export const AUTH_GUEST_COOKIE = 'aw_guest_id';
+
+const PROCESS_EPHEMERAL_GUEST_SECRET = crypto.randomBytes(32).toString('hex');
+
+function getGuestCookieSecret(): string {
+  return (
+    process.env.GUEST_SESSION_SECRET ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    PROCESS_EPHEMERAL_GUEST_SECRET
+  );
+}
+
+function signGuestId(guestId: string): string {
+  return crypto
+    .createHmac('sha256', getGuestCookieSecret())
+    .update(guestId)
+    .digest('hex');
+}
+
+function resolveOrCreateEphemeralGuestId(req: Request, res: Response): string {
+  const raw = parseCookies(req.headers.cookie)[AUTH_GUEST_COOKIE];
+  if (raw && raw.includes('.')) {
+    const dotIdx = raw.lastIndexOf('.');
+    const candidateId = raw.slice(0, dotIdx);
+    const sigHex = raw.slice(dotIdx + 1);
+    if (/^guest_[0-9a-f-]{16,64}$/i.test(candidateId) && /^[0-9a-f]{64}$/i.test(sigHex)) {
+      const expected = Buffer.from(signGuestId(candidateId), 'hex');
+      const received = Buffer.from(sigHex, 'hex');
+      if (expected.length === received.length && crypto.timingSafeEqual(expected, received)) {
+        return candidateId;
+      }
+    }
+  }
+
+  const freshGuestId = `guest_${crypto.randomUUID()}`;
+  const signedCookieValue = `${freshGuestId}.${signGuestId(freshGuestId)}`;
+  setCookie(res, AUTH_GUEST_COOKIE, signedCookieValue, {
+    httpOnly: true,
+    maxAgeSeconds: 60 * 60 * 24 * 7,
+  });
+  return freshGuestId;
+}
 
 function isProduction(): boolean {
-  return process.env.NODE_ENV === 'production';
+  return process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging';
 }
 
 function cookieSameSite(): 'Lax' | 'None' {
@@ -168,6 +210,7 @@ export function clearAuthSessionCookies(res: Response): void {
   clearCookie(res, AUTH_REFRESH_COOKIE, true);
   clearCookie(res, AUTH_CSRF_COOKIE, false);
   clearCookie(res, AUTH_REMEMBER_COOKIE, true);
+  clearCookie(res, AUTH_GUEST_COOKIE, true);
 }
 
 function requireCsrfForUnsafeRequest(req: Request): boolean {
@@ -282,11 +325,23 @@ export async function optionalAuthenticateRequest(
 ): Promise<void> {
   try {
     const credential = getRequestCredential(req);
-    const accessToken = credential.token;
     const cookies = parseCookies(req.headers.cookie);
+    const hasSessionCookie = Boolean(cookies[AUTH_ACCESS_COOKIE] || cookies[AUTH_REFRESH_COOKIE]);
 
-    if (accessToken) {
-      let resolved = await resolveUserFromToken(accessToken);
+    // Enforce CSRF protection whenever an unsafe request carries authenticated session cookies.
+    if (credential.cookieBased && hasSessionCookie && !csrfIsValid(req, true)) {
+      res.status(403).json({
+        success: false,
+        errorCode: 'AUTHORIZATION_ERROR',
+        userMessage: 'The security token for this request is missing or invalid. Please refresh the page and try again.',
+      });
+      return;
+    }
+
+    const accessToken = credential.token;
+
+    if (accessToken || (credential.cookieBased && cookies[AUTH_REFRESH_COOKIE])) {
+      let resolved = accessToken ? await resolveUserFromToken(accessToken) : null;
 
       if (!resolved && cookies[AUTH_REFRESH_COOKIE]) {
         const authClient = createAuthClient();
@@ -317,19 +372,23 @@ export async function optionalAuthenticateRequest(
         next();
         return;
       }
+
+      if (credential.cookieBased && hasSessionCookie) {
+        clearAuthSessionCookies(res);
+      }
     }
 
-    // Fallback to guest context for development or unauthenticated consultation
+    // Issue an isolated, per-browser HMAC-signed ephemeral guest identity — never share 'guest_user'.
+    const guestId = resolveOrCreateEphemeralGuestId(req, res);
     req.authenticatedUser = {
-      userId: 'guest_user',
-      email: 'guest@astroworld.local',
+      userId: guestId,
       role: 'user',
     };
     next();
   } catch (_error) {
+    const guestId = resolveOrCreateEphemeralGuestId(req, res);
     req.authenticatedUser = {
-      userId: 'guest_user',
-      email: 'guest@astroworld.local',
+      userId: guestId,
       role: 'user',
     };
     next();

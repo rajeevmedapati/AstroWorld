@@ -186,16 +186,12 @@ export const AstroWorldHeader: React.FC<AstroWorldHeaderProps> = ({
 
               <button
                 onClick={() => onSelectTab('ai')}
-                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-xs ${
-                  activeTab === 'ai'
-                    ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-md ring-2 ring-orange-300'
-                    : 'text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200'
-                }`}
+                className="relative flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-xs text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200"
               >
-                <Sparkles size={13} className={activeTab === 'ai' ? 'animate-spin' : 'text-amber-500'} />
+                <Sparkles size={13} className="text-amber-500" />
                 <span>AI ASTROLOGER</span>
                 <span className="hidden lg:inline bg-amber-400 text-slate-900 text-[9px] font-extrabold px-1.5 py-0.2 rounded-full uppercase tracking-tighter">
-                  Vedic
+                  DEV MODE
                 </span>
               </button>
 

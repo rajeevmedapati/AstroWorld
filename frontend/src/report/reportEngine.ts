@@ -9,7 +9,7 @@ import {
   PlanetName,
   ZodiacSign,
   VargaCode,
-} from '../engine/types.ts';
+} from '../engine/index.ts';
 
 import {
   NAKSHATRAS,
@@ -17,7 +17,7 @@ import {
   SANSKRIT_SIGNS,
   SIGN_LORDS,
   SANSKRIT_PLANET_NAMES,
-} from '../engine/constants.ts';
+} from '../engine/index.ts';
 
 import {
   ReportDocument,
@@ -77,9 +77,16 @@ export function buildAstroWorldReportDocument(
     }),
     reportProfile: profile,
     chartStyle: 'north-diamond',
-    engineVersion: 'AstroWorld v2.4.0 (Parashari Engine)',
-    ayanamshaModel: 'Lahiri (Chitrapaksha) 23° 56\' 14"',
-    ephemerisSource: 'AstroWorld Canonical Ephemeris (astronomy-engine + Analytical Lahiri Ayanamsha)',
+    engineVersion: context.calculationManifest?.engineVersion
+      ? `AstroWorld v3 (${context.calculationManifest.engineVersion})`
+      : 'AstroWorld v3 (Parashari Engine)',
+    ayanamshaModel: context.panchanga?.ayanamsa?.formatted
+      ? `Lahiri (Chitrapaksha) ${context.panchanga.ayanamsa.formatted}`
+      : 'Lahiri (Chitrapaksha)',
+    ephemerisSource: context.ephemeris?.model
+      || (context.calculationManifest?.engineName
+        ? `AstroWorld Canonical Ephemeris (${context.calculationManifest.engineName})`
+        : 'AstroWorld Canonical Ephemeris (astronomy-engine + Analytical Lahiri Ayanamsha)'),
     calculationStandards: 'Brihat Parashara Hora Shastra (BPHS)',
   };
 
@@ -258,7 +265,11 @@ export function buildAstroWorldReportDocument(
         const vChart = vargas[vargaCode];
         pList = vChart.planets
           .filter((p) => p.houseNumber === h)
-          .map((p) => p.planet.slice(0, 2));
+          .map((p) => {
+            const natalP = planets.find((np) => np.name === p.planet);
+            const sym = p.planet.slice(0, 2);
+            return natalP?.retrograde ? `${sym}[R]` : sym;
+          });
       }
 
       houseEntries.push({
@@ -517,9 +528,9 @@ export function buildAstroWorldReportDocument(
   const calculatedTransits = keyTransitPlanets.map(({ planet, interpretation }) => {
     const liveTransit: any = (transits?.planets as any[])?.find((p: any) => p.planet === planet);
     const currentSign = (liveTransit?.sign ? liveTransit.sign : ascendant.sign) as ZodiacSign;
-    const houseFromLagna = liveTransit?.houseFromLagna ??
+    const houseFromLagna = liveTransit?.natalLagnaHouse ?? liveTransit?.houseFromLagna ??
       (((ZODIAC_SIGNS.indexOf(currentSign) - ZODIAC_SIGNS.indexOf(ascendant.sign) + 12) % 12) + 1);
-    const houseFromMoon = liveTransit?.houseFromMoon ??
+    const houseFromMoon = liveTransit?.chandraLagnaHouse ?? liveTransit?.houseFromMoon ??
       (((ZODIAC_SIGNS.indexOf(currentSign) - ZODIAC_SIGNS.indexOf(moon.sign) + 12) % 12) + 1);
 
     return {

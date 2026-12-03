@@ -4,8 +4,8 @@
  */
 
 import React from 'react';
-import { PlanetName, PlanetPosition, VargaPlanetPlacement } from '../engine/types.ts';
-import { ZODIAC_SIGNS } from '../engine/constants.ts';
+import { PlanetName, PlanetPosition, VargaPlanetPlacement } from '../engine/index.ts';
+import { ZODIAC_SIGNS } from '../engine/index.ts';
 
 interface ChartRendererProps {
   ascendantSignIndex: number;

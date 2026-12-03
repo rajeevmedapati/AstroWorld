@@ -77,9 +77,9 @@ export const AboutView: React.FC<AboutViewProps> = ({ onGetKundliClick }) => {
           <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4">
             <ShieldCheck size={24} />
           </div>
-          <h3 className="font-serif font-bold text-lg text-[#162058] mb-2">Grounded Reasoning</h3>
+          <h3 className="font-serif font-bold text-lg text-[#162058] mb-2">Astronomical Rigor</h3>
           <p className="text-xs text-slate-600 leading-relaxed">
-            Our AI consultation strictly references verifiable astrological evidence IDs, maintaining clear epistemic boundaries and rejecting date fabrication.
+            Every calculation strictly references verifiable astronomical coordinates and classical rules, maintaining complete transparency and deterministic precision.
           </p>
         </div>
 

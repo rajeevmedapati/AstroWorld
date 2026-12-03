@@ -5,8 +5,8 @@
 
 import React from 'react';
 import { ChartRenderer } from '../components/ChartRenderer.tsx';
-import { AIInterpretationContext, PlanetName } from '../engine/types.ts';
-import { SANSKRIT_PLANET_NAMES, SANSKRIT_SIGNS } from '../engine/constants.ts';
+import { AIInterpretationContext, PlanetName } from '../engine/index.ts';
+import { SANSKRIT_PLANET_NAMES, SANSKRIT_SIGNS } from '../engine/index.ts';
 import { Compass, Info, Award, Zap, ShieldAlert, Sparkles, Moon, Sun } from 'lucide-react';
 
 interface OverviewViewProps {

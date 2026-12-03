@@ -6,8 +6,8 @@
 
 import React, { useState } from 'react';
 import { ChartRenderer } from '../components/ChartRenderer.tsx';
-import { VARGA_METADATA_LIST } from '../engine/vargas.ts';
-import { AIInterpretationContext, PlanetName, VargaCode } from '../engine/types.ts';
+import { VARGA_METADATA_LIST } from '../engine/index.ts';
+import { AIInterpretationContext, PlanetName, VargaCode } from '../engine/index.ts';
 import { Layers, Sparkles, BookOpen } from 'lucide-react';
 
 interface VargasViewProps {

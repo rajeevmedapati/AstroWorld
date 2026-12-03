@@ -76,14 +76,14 @@ const SERVICES: ServiceItem[] = [
   {
     tab: 'ai',
     title: 'AI Astrologer',
-    description: 'Chat with our grounded AI astrologer for instant classical insights.',
+    description: 'Currently in Developer Mode while core Vedic calculation engines run live.',
     icon: Bot,
-    tag: 'POPULAR',
+    tag: 'DEV MODE',
   },
   {
     tab: 'research',
-    title: 'AI Guru & Tests',
-    description: 'Ephemeris inspector, automated golden test suite, and raw facts API.',
+    title: 'Engine & Tests',
+    description: 'Ephemeris inspector, automated golden test suite, and raw canonical facts.',
     icon: BookOpen,
   },
   {
@@ -118,6 +118,10 @@ export const ServicesGrid: React.FC<ServicesGridProps> = ({
   onRequireAuth,
 }) => {
   const handleClick = (tab: ProductTab) => {
+    if (tab === 'ai') {
+      onSelectService(tab);
+      return;
+    }
     if (!isLoggedIn) {
       onRequireAuth(tab);
     } else {

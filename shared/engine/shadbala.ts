@@ -3,6 +3,8 @@
  * Classical Parashari strength calculations (Virupas & Rupas).
  */
 
+// @ts-ignore astronomy-engine has cjs/esm export
+import * as Astronomy from 'astronomy-engine';
 import {
   MOOLATRIKONA_MAP,
   NAISARGIKA_RELATIONSHIPS,
@@ -10,6 +12,7 @@ import {
   SIGN_LORDS,
   ZODIAC_SIGNS,
 } from './constants.ts';
+import { calculateMeanObliquityDeg, computeTimezoneMetadataAtUtc } from './astronomy.ts';
 import { calculateVargaSignIndex } from './vargas.ts';
 import { hasParashariFullAspect } from './aspects.ts';
 import {
@@ -273,48 +276,82 @@ function calculateFullClassicalKalaBala(
   }
   paksha = Math.round(paksha * 100) / 100;
 
-  // 3. Tribhaga Bala
+  // 3. Tribhaga Bala (uses exact sunrise/sunset interval when provided)
   let tribhaga = planet.name === 'Jupiter' ? 60 : 0;
-  const isDay = birthHourFraction >= 6 && birthHourFraction < 18;
-  if (isDay) {
-    const part = Math.floor((birthHourFraction - 6) / 4);
-    if (part === 0 && planet.name === 'Mercury') tribhaga = 60;
-    else if (part === 1 && planet.name === 'Sun') tribhaga = 60;
-    else if (part >= 2 && planet.name === 'Saturn') tribhaga = 60;
+  const birthMs = options?.birthDateUtc?.getTime();
+  const riseMs = options?.sunriseUtc?.getTime();
+  const setMs = options?.sunsetUtc?.getTime();
+  const prevSetMs = options?.prevSunsetUtc?.getTime();
+  const nextRiseMs = options?.nextSunriseUtc?.getTime();
+
+  if (birthMs !== undefined && riseMs !== undefined && setMs !== undefined && setMs > riseMs) {
+    if (birthMs >= riseMs && birthMs < setMs) {
+      const part = Math.min(2, Math.floor(((birthMs - riseMs) / (setMs - riseMs)) * 3));
+      if (part === 0 && planet.name === 'Mercury') tribhaga = 60;
+      else if (part === 1 && planet.name === 'Sun') tribhaga = 60;
+      else if (part === 2 && planet.name === 'Saturn') tribhaga = 60;
+    } else {
+      const nightStart = birthMs < riseMs ? (prevSetMs ?? (setMs - 86400000)) : setMs;
+      const nightEnd = birthMs < riseMs ? riseMs : (nextRiseMs ?? (riseMs + 86400000));
+      const nightLen = Math.max(3600000, nightEnd - nightStart);
+      const part = Math.min(2, Math.max(0, Math.floor(((birthMs - nightStart) / nightLen) * 3)));
+      if (part === 0 && planet.name === 'Moon') tribhaga = 60;
+      else if (part === 1 && planet.name === 'Venus') tribhaga = 60;
+      else if (part === 2 && planet.name === 'Mars') tribhaga = 60;
+    }
   } else {
-    const nightHour = birthHourFraction >= 18 ? birthHourFraction - 18 : birthHourFraction + 6;
-    const part = Math.floor(nightHour / 4);
-    if (part === 0 && planet.name === 'Moon') tribhaga = 60;
-    else if (part === 1 && planet.name === 'Venus') tribhaga = 60;
-    else if (part >= 2 && planet.name === 'Mars') tribhaga = 60;
+    const isDay = birthHourFraction >= 6 && birthHourFraction < 18;
+    if (isDay) {
+      const part = Math.floor((birthHourFraction - 6) / 4);
+      if (part === 0 && planet.name === 'Mercury') tribhaga = 60;
+      else if (part === 1 && planet.name === 'Sun') tribhaga = 60;
+      else if (part >= 2 && planet.name === 'Saturn') tribhaga = 60;
+    } else {
+      const nightHour = birthHourFraction >= 18 ? birthHourFraction - 18 : birthHourFraction + 6;
+      const part = Math.floor(nightHour / 4);
+      if (part === 0 && planet.name === 'Moon') tribhaga = 60;
+      else if (part === 1 && planet.name === 'Venus') tribhaga = 60;
+      else if (part >= 2 && planet.name === 'Mars') tribhaga = 60;
+    }
   }
 
-  // 4. Varadhipati Bala (45 Virupas)
+  // 4. Varadhipati Bala (45 Virupas) — solar sunrise-to-sunrise weekday in local timezone
   let varadhipati = 0;
   const WEEKDAY_LORDS: PlanetName[] = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn'];
-  if (options?.birthDateUtc) {
-    const dayOfWeek = options.birthDateUtc.getUTCDay();
-    if (WEEKDAY_LORDS[dayOfWeek] === planet.name) {
+  const effectiveWeekday = typeof options?.solarDayWeekday === 'number'
+    ? options.solarDayWeekday
+    : options?.birthDateUtc
+      ? (options.timezone
+          ? computeTimezoneMetadataAtUtc(options.birthDateUtc, options.timezone).civilWeekday0to6
+          : options.birthDateUtc.getUTCDay())
+      : undefined;
+
+  if (effectiveWeekday !== undefined) {
+    if (WEEKDAY_LORDS[effectiveWeekday] === planet.name) {
       varadhipati = 45;
     }
   }
 
-  // 5. Horadhipati Bala (60 Virupas)
+  // 5. Horadhipati Bala (60 Virupas) — anchored to actual sunrise when supplied
   let horadhipati = 0;
-  if (options?.birthDateUtc) {
-    const dayOfWeek = options.birthDateUtc.getUTCDay();
-    const hoursSinceSunrise = ((birthHourFraction - 6 + 24) % 24);
-    const horaIndex = Math.floor(hoursSinceSunrise);
-    const horaLordIdx = (dayOfWeek + horaIndex * 5) % 7;
+  if (effectiveWeekday !== undefined) {
+    let horaIndex = Math.floor(((birthHourFraction - 6 + 24) % 24));
+    if (birthMs !== undefined && riseMs !== undefined) {
+      const sunriseAnchorMs = birthMs >= riseMs ? riseMs : (riseMs - 86400000);
+      const elapsedHrs = Math.max(0, (birthMs - sunriseAnchorMs) / 3600000);
+      horaIndex = Math.floor(elapsedHrs) % 24;
+    }
+    const horaLordIdx = (effectiveWeekday + horaIndex * 5) % 7;
     if (WEEKDAY_LORDS[horaLordIdx] === planet.name) {
       horadhipati = 60;
     }
   }
 
-  // 6. Ayana Bala
+  // 6. Ayana Bala (with dynamic ephemeris obliquity and true ayanamsha when birthDateUtc supplied)
   const ayanamsha = options?.ayanamsha || 24.0;
+  const epsDeg = options?.obliquityDeg ?? (options?.birthDateUtc ? calculateMeanObliquityDeg(new Astronomy.AstroTime(options.birthDateUtc)) : 23.44);
   const sayanaLon = (planet.siderealLongitude + ayanamsha) % 360;
-  const epsRad = (23.44 * Math.PI) / 180;
+  const epsRad = (epsDeg * Math.PI) / 180;
   const sayanaRad = (sayanaLon * Math.PI) / 180;
   const sinDelta = Math.sin(epsRad) * Math.sin(sayanaRad);
   const deltaDeg = (Math.asin(sinDelta) * 180) / Math.PI;
@@ -356,13 +393,17 @@ function calculateChestaBala(planet: PlanetPosition): number {
 }
 
 /**
- * Classical continuous Chesta Bala (Kapoor Chapter 17 & BPHS).
+ * Classical continuous Chesta Bala (Kapoor Chapter 17 & BPHS Ch. 27).
+ * - Outer planets (Mars, Jupiter, Saturn): Seeghrochha = Sun longitude; Chesta Kendra = |Sun - Planet|.
+ * - Inner planets (Mercury, Venus): Seeghrochha = Heliocentric planet longitude; Madhya = Sun longitude.
  */
 function calculateFullClassicalChestaBala(
   planet: PlanetPosition,
   sunLon: number,
   ayanaBala: number,
-  pakshaBala: number
+  pakshaBala: number,
+  birthDateUtc?: Date,
+  ayanamsha: number = 24.0
 ): { chestaBala: number; chestaKendraDegrees?: number; isRetrograde: boolean } {
   if (planet.name === 'Sun') {
     return { chestaBala: ayanaBala, isRetrograde: false };
@@ -374,8 +415,18 @@ function calculateFullClassicalChestaBala(
     return { chestaBala: 60, isRetrograde: true };
   }
 
-  const seeghrochha = sunLon;
-  const ck = ((seeghrochha - planet.siderealLongitude + 360) % 360);
+  let ck: number;
+  if ((planet.name === 'Mercury' || planet.name === 'Venus') && birthDateUtc) {
+    const body = planet.name === 'Mercury' ? Astronomy.Body.Mercury : Astronomy.Body.Venus;
+    const astroTime = new Astronomy.AstroTime(birthDateUtc);
+    const helioTropLon = Astronomy.Ecliptic(Astronomy.HelioVector(body, astroTime)).elon;
+    const seeghrochhaSid = ((helioTropLon - ayanamsha) % 360 + 360) % 360;
+    ck = ((seeghrochhaSid - sunLon + 360) % 360);
+  } else {
+    const seeghrochha = sunLon;
+    ck = ((seeghrochha - planet.siderealLongitude + 360) % 360);
+  }
+
   const rck = ck > 180 ? 360 - ck : ck;
   const chestaBala = Math.max(0, Math.min(60, Math.round((rck / 3.0) * 100) / 100));
 
@@ -537,7 +588,9 @@ export function calculateShadbala(
         p,
         sun ? sun.siderealLongitude : 0,
         kalaCalc.breakdown.ayana,
-        kalaCalc.breakdown.paksha
+        kalaCalc.breakdown.paksha,
+        options?.birthDateUtc,
+        options?.ayanamsha ?? 24.0
       );
       chestaBala = chestaCalc.chestaBala;
 
@@ -617,6 +670,57 @@ export function calculateShadbala(
     };
   });
 
+  // Classical Yuddha Bala (Planetary War) for Tara Grahas within 1.0° sidereal separation
+  if (isFull) {
+    const taraNames: PlanetName[] = ['Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn'];
+    const taraBodies: Record<string, any> = {
+      Mars: Astronomy.Body.Mars,
+      Mercury: Astronomy.Body.Mercury,
+      Jupiter: Astronomy.Body.Jupiter,
+      Venus: Astronomy.Body.Venus,
+      Saturn: Astronomy.Body.Saturn,
+    };
+    for (let i = 0; i < taraNames.length; i++) {
+      for (let j = i + 1; j < taraNames.length; j++) {
+        const p1 = planets.find((x) => x.name === taraNames[i]);
+        const p2 = planets.find((x) => x.name === taraNames[j]);
+        if (!p1 || !p2) continue;
+        if (circularDistanceDegrees(p1.siderealLongitude, p2.siderealLongitude) > 1.0) continue;
+
+        const f1 = factors.find((f) => f.planet === p1.name);
+        const f2 = factors.find((f) => f.planet === p2.name);
+        if (!f1 || !f2) continue;
+
+        let p1Wins = f1.totalVirupas >= f2.totalVirupas;
+        if (options?.birthDateUtc) {
+          const astroTime = new Astronomy.AstroTime(options.birthDateUtc);
+          const lat1 = Astronomy.Ecliptic(Astronomy.GeoVector(taraBodies[p1.name], astroTime, true)).elat;
+          const lat2 = Astronomy.Ecliptic(Astronomy.GeoVector(taraBodies[p2.name], astroTime, true)).elat;
+          p1Wins = lat1 >= lat2;
+        }
+        const winner = p1Wins ? f1 : f2;
+        const loser = p1Wins ? f2 : f1;
+        const diff = Math.min(45, Math.round(Math.abs(winner.totalVirupas - loser.totalVirupas) * 100) / 100);
+        if (diff <= 0) continue;
+
+        winner.kalaBala = Math.round((winner.kalaBala + diff) * 100) / 100;
+        loser.kalaBala = Math.round((loser.kalaBala - diff) * 100) / 100;
+        if (winner.subBreakdown?.kala) {
+          winner.subBreakdown.kala.yuddha = Math.round(((winner.subBreakdown.kala.yuddha ?? 0) + diff) * 100) / 100;
+        }
+        if (loser.subBreakdown?.kala) {
+          loser.subBreakdown.kala.yuddha = Math.round(((loser.subBreakdown.kala.yuddha ?? 0) - diff) * 100) / 100;
+        }
+        for (const f of [winner, loser]) {
+          f.totalVirupas = Math.round((f.sthanaBala + f.digBala + f.kalaBala + f.chestaBala + f.naisargikaBala + f.drikBala) * 10) / 10;
+          f.totalRupas = Math.round((f.totalVirupas / 60.0) * 100) / 100;
+          f.strengthRatio = Math.round((f.totalVirupas / f.requiredVirupas) * 100) / 100;
+          f.verdict = f.strengthRatio >= 1.15 ? 'STRONG' : f.strengthRatio < 0.95 ? 'WEAK' : 'ADEQUATE';
+        }
+      }
+    }
+  }
+
   // Sort by strengthRatio descending to assign ranks
   const sorted = [...factors].sort((a, b) => b.strengthRatio - a.strengthRatio);
   sorted.forEach((f, idx) => {
@@ -686,17 +790,18 @@ export function calculateBhavaBala(
     const bhavadhipatiBala = lordShadbala ? Math.round(lordShadbala.totalVirupas * 10) / 10 : 350.0;
 
     // 2. Bhava Dig Bala (Kapoor 18.3)
-    const degreeInSign = 15.0; // Midpoint of sign if not given
-    const weakHouse = getBhavaWeakHouse(sign, degreeInSign);
+    const madhyaLon = bhavaMadhyas && bhavaMadhyas[house] !== undefined
+      ? bhavaMadhyas[house]
+      : signIndex * 30.0 + 15.0;
+    const madhyaSignIndex = Math.floor((((madhyaLon % 360) + 360) % 360) / 30);
+    const madhyaSign = ZODIAC_SIGNS[madhyaSignIndex] || sign;
+    const degreeInSign = (((madhyaLon % 360) + 360) % 360) % 30;
+    const weakHouse = getBhavaWeakHouse(madhyaSign, degreeInSign);
     const circularDistance = Math.abs(house - weakHouse);
     const adjustedDistance = circularDistance > 6 ? 12 - circularDistance : circularDistance;
     const bhavaDigBala = Math.round(adjustedDistance * 10.0 * 10) / 10; // 0 to 60 Shashtiamshas
 
     // 3. Bhava Drishti Bala: Aspectual strength on Bhava Madhya (Kapoor 18.4)
-    // If exact Sripathi madhya is provided, use it; otherwise use the sign midpoint.
-    const madhyaLon = bhavaMadhyas && bhavaMadhyas[house] !== undefined
-      ? bhavaMadhyas[house]
-      : signIndex * 30.0 + 15.0;
 
     let netDrishti = 0;
     for (const p of planets) {
@@ -792,20 +897,37 @@ export function calculateAvasthas(
     if (['Deepta', 'Swastha'].includes(deeptadi)) jagradadi = 'Jagrata';
     else if (['Deena', 'Dukhita', 'Vikala'].includes(deeptadi)) jagradadi = 'Sushupti';
 
-    // 4. Functional Nature according to Lagna
-    let functionalNature: PlanetaryAvasthas['functionalNature'] = 'Benefic';
+    // 4. Functional Nature according to Lagna House Lordships (BPHS Ch. 34)
+    const ascIdx = ZODIAC_SIGNS.indexOf(ascendantSign);
+    let functionalNature: PlanetaryAvasthas['functionalNature'] = 'Neutral';
 
-    // Special Yogakaraka determination:
-    if (ascendantSign === 'Taurus' && p.name === 'Saturn') functionalNature = 'Yogakaraka';
-    else if (ascendantSign === 'Libra' && p.name === 'Saturn') functionalNature = 'Yogakaraka';
-    else if (ascendantSign === 'Cancer' && p.name === 'Mars') functionalNature = 'Yogakaraka';
-    else if (ascendantSign === 'Leo' && p.name === 'Mars') functionalNature = 'Yogakaraka';
-    else if (ascendantSign === 'Capricorn' && p.name === 'Venus') functionalNature = 'Yogakaraka';
-    else if (ascendantSign === 'Aquarius' && p.name === 'Venus') functionalNature = 'Yogakaraka';
-    else if ([2, 7].includes(p.houseNumber)) functionalNature = 'Maraka';
-    else if ([6, 8, 12].includes(p.houseNumber)) functionalNature = 'Malefic';
-    else if ([1, 5, 9].includes(p.houseNumber)) functionalNature = 'Benefic';
-    else functionalNature = 'Neutral';
+    if (p.name === 'Rahu' || p.name === 'Ketu') {
+      // Nodal functional nature derives from sign dispositor; default Malefic unless dispositor is strong Yogakaraka/Trikona
+      functionalNature = 'Malefic';
+    } else {
+      const ownedSigns = OWN_SIGNS_MAP[p.name] || [];
+      const ownedHouses = ownedSigns.map((s) => ((ZODIAC_SIGNS.indexOf(s) - ascIdx + 12) % 12) + 1);
+      const mtSign = MOOLATRIKONA_MAP[p.name]?.sign;
+      const mtHouse = mtSign ? ((ZODIAC_SIGNS.indexOf(mtSign) - ascIdx + 12) % 12) + 1 : null;
+      const moolatrikonaInTrikona = mtHouse === 1 || mtHouse === 5 || mtHouse === 9;
+      const isLagnaLord = ownedHouses.includes(1);
+      const ownsTrikona5or9 = ownedHouses.some((h) => h === 5 || h === 9);
+      const ownsKendra4or7or10 = ownedHouses.some((h) => h === 4 || h === 7 || h === 10);
+      const ownsDusthana = ownedHouses.some((h) => h === 6 || h === 8 || h === 12);
+      const ownsMaraka2or7 = ownedHouses.some((h) => h === 2 || h === 7);
+
+      if (ownsTrikona5or9 && ownsKendra4or7or10) {
+        functionalNature = 'Yogakaraka';
+      } else if (isLagnaLord || moolatrikonaInTrikona || (ownsTrikona5or9 && !ownsDusthana)) {
+        functionalNature = 'Benefic';
+      } else if (ownsDusthana) {
+        functionalNature = 'Malefic';
+      } else if (ownsMaraka2or7) {
+        functionalNature = 'Maraka';
+      } else {
+        functionalNature = 'Neutral';
+      }
+    }
 
     return {
       planet: p.name,

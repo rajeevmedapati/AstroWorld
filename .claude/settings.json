@@ -1,0 +1,7 @@
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "http://localhost:20128",
+    "ANTHROPIC_AUTH_TOKEN": "sk-be97063be042d3da-be26b5-0de4d329",
+    "ANTHROPIC_MODEL": "amidia-ai"
+  }
+}

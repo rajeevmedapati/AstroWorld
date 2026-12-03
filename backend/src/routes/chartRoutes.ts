@@ -6,6 +6,30 @@ export const chartRouter = Router();
 
 chartRouter.use(authenticateRequest);
 
+export function mapChartRowToDto(r: any) {
+  return {
+    id: r.id,
+    userId: r.user_id,
+    name: r.name,
+    year: r.year,
+    month: r.month,
+    day: r.day,
+    hour: r.hour,
+    minute: r.minute,
+    second: r.second ?? 0,
+    latitude: Number(r.latitude),
+    longitude: Number(r.longitude),
+    timezone: r.timezone,
+    cityName: r.city_name,
+    gender: r.gender || 'male',
+    notes: r.notes ?? null,
+    chartStyle: r.chart_style || 'NORTH_INDIAN',
+    isPrimary: Boolean(r.is_primary),
+    createdAt: r.created_at,
+    updatedAt: r.updated_at || r.created_at,
+  };
+}
+
 // Fetch authenticated user's saved charts
 chartRouter.get('/', async (req: Request, res: Response) => {
   try {
@@ -22,23 +46,7 @@ chartRouter.get('/', async (req: Request, res: Response) => {
       return res.status(500).json({ success: false, error: 'Failed to fetch saved charts.' });
     }
 
-    const charts = (data || []).map((r: any) => ({
-      id: r.id,
-      userId: r.user_id,
-      name: r.name,
-      year: r.year,
-      month: r.month,
-      day: r.day,
-      hour: r.hour,
-      minute: r.minute,
-      second: r.second ?? 0,
-      latitude: Number(r.latitude),
-      longitude: Number(r.longitude),
-      timezone: r.timezone,
-      cityName: r.city_name,
-      chartStyle: r.chart_style || 'NORTH_INDIAN',
-      createdAt: r.created_at,
-    }));
+    const charts = (data || []).map(mapChartRowToDto);
 
     return res.json({ success: true, charts });
   } catch (err) {
@@ -57,25 +65,43 @@ chartRouter.post('/', async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, error: 'A valid chart payload is required.' });
     }
 
-    const { data, error } = await supabase
+    const coreInsert = {
+      user_id: userId,
+      name: String(chart.name).trim(),
+      year: chart.year,
+      month: chart.month,
+      day: chart.day,
+      hour: chart.hour,
+      minute: chart.minute,
+      second: chart.second ?? 0,
+      latitude: chart.latitude,
+      longitude: chart.longitude,
+      timezone: chart.timezone || 'Asia/Kolkata',
+      city_name: chart.cityName || 'India',
+      chart_style: chart.chartStyle || 'NORTH_INDIAN',
+    };
+    const extendedInsert = {
+      ...coreInsert,
+      gender: chart.gender || 'male',
+      notes: chart.notes ?? null,
+      is_primary: Boolean(chart.isPrimary),
+    };
+
+    let { data, error } = await supabase
       .from('kundli_charts')
-      .insert({
-        user_id: userId,
-        name: String(chart.name).trim(),
-        year: chart.year,
-        month: chart.month,
-        day: chart.day,
-        hour: chart.hour,
-        minute: chart.minute,
-        second: chart.second ?? 0,
-        latitude: chart.latitude,
-        longitude: chart.longitude,
-        timezone: chart.timezone || 'Asia/Kolkata',
-        city_name: chart.cityName || 'India',
-        chart_style: chart.chartStyle || 'NORTH_INDIAN',
-      })
+      .insert(extendedInsert)
       .select()
       .single();
+
+    if (error && (error.code === 'PGRST204' || /column .* does not exist/i.test(error.message || ''))) {
+      const retry = await supabase
+        .from('kundli_charts')
+        .insert(coreInsert)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error || !data) {
       console.error('[Supabase Save Chart Error]:', error?.message);
@@ -84,23 +110,7 @@ chartRouter.post('/', async (req: Request, res: Response) => {
 
     return res.status(201).json({
       success: true,
-      chart: {
-        id: data.id,
-        userId: data.user_id,
-        name: data.name,
-        year: data.year,
-        month: data.month,
-        day: data.day,
-        hour: data.hour,
-        minute: data.minute,
-        second: data.second ?? 0,
-        latitude: Number(data.latitude),
-        longitude: Number(data.longitude),
-        timezone: data.timezone,
-        cityName: data.city_name,
-        chartStyle: data.chart_style,
-        createdAt: data.created_at,
-      },
+      chart: mapChartRowToDto(data),
     });
   } catch (err) {
     console.error('[Charts POST] unexpected error:', err);
@@ -202,7 +212,7 @@ chartRouter.put('/:chartId', async (req: Request, res: Response) => {
       return res.status(404).json({ success: false, error: 'Saved chart not found.' });
     }
 
-    return res.json({ success: true, chart: data });
+    return res.json({ success: true, chart: mapChartRowToDto(data) });
   } catch (err) {
     console.error('[Charts PUT] unexpected error:', err);
     return res.status(500).json({ success: false, error: 'Failed to update chart.' });
@@ -235,7 +245,7 @@ chartRouter.put('/:chartId/primary', async (req: Request, res: Response) => {
       return res.status(500).json({ success: false, error: 'Failed to set chart as primary.' });
     }
 
-    return res.json({ success: true, chart: data });
+    return res.json({ success: true, chart: mapChartRowToDto(data) });
   } catch (err) {
     console.error('[Charts PUT primary] unexpected error:', err);
     return res.status(500).json({ success: false, error: 'Failed to set primary chart.' });

@@ -12,15 +12,15 @@ import { GenerateKundliSection } from './components/GenerateKundliSection.tsx';
 import { ServicesGrid } from './components/ServicesGrid.tsx';
 import { AstroWorldFooter } from './components/AstroWorldFooter.tsx';
 import { BirthInputModal } from './components/BirthInputModal.tsx';
-import { VedicSageComingSoonModal } from './components/VedicSageComingSoonModal.tsx';
+import { VedicSageComingSoonModal, ComingSoonModalMode } from './components/VedicSageComingSoonModal.tsx';
 
 import {
   computeCanonicalChart,
   DEFAULT_BIRTH_PROFILE,
   getLiveDailyPanchanga,
   detectRegionalChartStyle,
-} from './engine/canonicalChart.ts';
-import { BirthProfile, PlanetName, isDemoOrDummyName } from './engine/types.ts';
+} from './engine/index.ts';
+import { BirthProfile, PlanetName, isDemoOrDummyName } from './engine/index.ts';
 import { fetchUserCharts, saveUserChart, SavedKundliRecord } from './services/chartService.ts';
 import {
   getCurrentSupabaseUser,
@@ -45,7 +45,6 @@ import { AshtakavargaView } from './views/AshtakavargaView.tsx';
 import { TransitsView } from './views/TransitsView.tsx';
 import { PredictionsView } from './views/PredictionsView.tsx';
 import { ReportView } from './views/ReportView.tsx';
-import { AIAstrologerView } from './views/AIAstrologerView.tsx';
 import { ResearchView } from './views/ResearchView.tsx';
 import {
   Compass,
@@ -53,7 +52,6 @@ import {
   Bookmark,
   ChevronDown,
   Check,
-  Bot,
   Sparkles,
   Layers,
   Clock,
@@ -70,7 +68,7 @@ export default function App() {
   // Authentication State
 
   const [currentUser, setCurrentUser] = useState<{ id: string; name: string; email: string } | null>(null);
-  const [isSageComingSoonOpen, setIsSageComingSoonOpen] = useState(false);
+  const [comingSoonModalMode, setComingSoonModalMode] = useState<ComingSoonModalMode | null>(null);
 
   const [authRedirectReason, setAuthRedirectReason] = useState<string>(
     'Please sign in or create a free account to generate and access your detailed Kundli.'
@@ -238,13 +236,15 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Auth gate when user clicks any calculation service or AI Astrologer
+  // Auth gate when user clicks any calculation service
   const handleRequireAuthForService = (targetTab: ProductTab) => {
+    if (targetTab === 'ai') {
+      setComingSoonModalMode('astrologer');
+      return;
+    }
     setTargetTabAfterAuth(targetTab);
     setAuthRedirectReason(
-      targetTab === 'ai'
-        ? 'Please sign in or create an account to consult with our canonical AI Astrologer.'
-        : 'Please sign in or create an account to access our detailed astrological services.'
+      'Please sign in or create an account to access our detailed astrological services.'
     );
     setActiveTab('auth');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -331,11 +331,14 @@ export default function App() {
     'transits',
     'predictions',
     'report',
-    'ai',
     'research',
   ];
 
   const handleTabChange = (tab: ProductTab) => {
+    if (tab === 'ai') {
+      setComingSoonModalMode('astrologer');
+      return;
+    }
     if (KUNDLI_WORKSPACE_TABS.includes(tab) && !currentUser) {
       handleRequireAuthForService(tab);
       return;
@@ -381,7 +384,7 @@ export default function App() {
           onLogout={handleLogout}
           savedChartsCount={userCharts.length}
           onOpenChat={() => {
-            setIsSageComingSoonOpen(true);
+            setComingSoonModalMode('sage');
           }}
         />
       </div>
@@ -419,6 +422,10 @@ export default function App() {
 
             <ServicesGrid
               onSelectService={(tab) => {
+                if (tab === 'ai') {
+                  setComingSoonModalMode('astrologer');
+                  return;
+                }
                 setActiveTab(tab);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
@@ -569,14 +576,13 @@ export default function App() {
             <div className="no-print bg-white border border-slate-200 rounded-2xl p-1.5 shadow-xs overflow-x-auto scrollbar-none flex items-center gap-1 text-xs">
               <button
                 onClick={() => handleTabChange('ai')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer shrink-0 ${
-                  activeTab === 'ai'
-                    ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-xs'
-                    : 'bg-orange-50 text-orange-700 hover:bg-orange-100 border border-orange-200'
-                }`}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer shrink-0 bg-orange-50 text-orange-700 hover:bg-orange-100 border border-orange-200"
               >
-                <Sparkles size={13} className={activeTab === 'ai' ? 'animate-spin' : 'text-amber-500'} />
+                <Sparkles size={13} className="text-amber-500" />
                 <span>AI Astrologer</span>
+                <span className="bg-amber-300 text-slate-900 text-[9px] font-extrabold px-1.5 py-0.2 rounded-full uppercase">
+                  Dev
+                </span>
               </button>
 
               <button
@@ -758,14 +764,6 @@ export default function App() {
 
             {activeTab === 'report' && <ReportView context={canonicalContext} />}
 
-            {activeTab === 'ai' && (
-              <AIAstrologerView
-                context={canonicalContext}
-                currentUser={currentUser}
-                onRequireAuth={() => handleRequireAuthForService('ai')}
-              />
-            )}
-
             {activeTab === 'research' && <ResearchView context={canonicalContext} />}
           </div>
         )
@@ -776,12 +774,10 @@ export default function App() {
               </div>
               <div className="space-y-2">
                 <h2 className="text-2xl font-serif font-bold text-[#162058]">
-                  {activeTab === 'ai' ? 'Sign In to Consult AI Astrologer' : 'Authentication Required'}
+                  Authentication Required
                 </h2>
                 <p className="text-slate-500 text-sm max-w-md mx-auto leading-relaxed">
-                  {activeTab === 'ai'
-                    ? 'Personalized Vedic Jyotish consultations with our classical AI Astrologer require an active account to safeguard your birth chart data and privacy.'
-                    : 'Please sign in or create a free account to access full Shodashavarga charts, Vimshottari timelines, and astrological calculations.'}
+                  Please sign in or create a free account to access full Shodashavarga charts, Vimshottari timelines, and astrological calculations.
                 </p>
               </div>
               <div className="flex items-center justify-center gap-3 pt-2">
@@ -830,10 +826,11 @@ export default function App() {
         }}
       />
 
-      {/* 3D Vedic Sage Chatbot Coming Soon Modal */}
+      {/* Developer Mode & Coming Soon Modal */}
       <VedicSageComingSoonModal
-        isOpen={isSageComingSoonOpen}
-        onClose={() => setIsSageComingSoonOpen(false)}
+        isOpen={comingSoonModalMode !== null}
+        mode={comingSoonModalMode ?? 'sage'}
+        onClose={() => setComingSoonModalMode(null)}
       />
     </div>
   );

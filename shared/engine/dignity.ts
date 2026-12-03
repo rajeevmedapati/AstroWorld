@@ -81,8 +81,10 @@ export function calculateDignity(
   // 2. Exaltation check (takes precedence in all divisional and sign-level assessments)
   const ex = EXALTATION_MAP[planet];
   if (ex && ex.sign === occupiedSign) {
-    // Special classical case for Mercury: Exalted 0-15° in Virgo, Moolatrikona 15-20° in Virgo
-    if (planet === 'Mercury' && chartContext === 'D1' && degreeInSign > 15.0 && degreeInSign <= 20.0) {
+    // Special classical case for Mercury in D1 Virgo:
+    // 0-15° EXALTED, 15-20° MOOLATRIKONA, 20-30° OWN_SIGN
+    const isMercuryD1Virgo = planet === 'Mercury' && chartContext === 'D1';
+    if (isMercuryD1Virgo && degreeInSign > 15.0 && degreeInSign <= 20.0) {
       return {
         chartContext,
         planet,
@@ -91,28 +93,31 @@ export function calculateDignity(
         signLord,
         naturalRelationshipToLord: 'SELF',
         dignity: 'MOOLATRIKONA',
-        description: `${chartContext} ${planet} in ${occupiedSign} (${degreeInSign.toFixed(2)}°) is in its MOOLATRIKONA zone [15° - 20°].`,
+        description: `${chartContext} ${planet} in ${occupiedSign} (${degreeInSign.toFixed(2)}°) is in its MOOLATRIKONA zone (15° - 20°].`,
       };
     }
 
-    const isVakriUchcha = isRetrograde;
-    return {
-      chartContext,
-      planet,
-      occupiedSign,
-      degreeInSign,
-      signLord,
-      naturalRelationshipToLord: relationshipToSignLord(planet, signLord),
-      dignity: 'EXALTED',
-      deepestPointDistance: Math.abs(degreeInSign - ex.deepDegree),
-      retrogradeModifier: isVakriUchcha ? 'VAKRI_UCHCHA_NEECHA_PHALA' : 'NONE',
-      retrogradeNote: isVakriUchcha
-        ? 'Classical Law: Retrograde Exalted planet loses its smooth ease and requires intense conscious effort to manifest.'
-        : undefined,
-      description: `${chartContext} ${planet} in ${occupiedSign} is EXALTED (Uchcha). Deep exaltation point: ${ex.deepDegree}°.${
-        isVakriUchcha ? ' Being RETROGRADE, its exaltation energy is introverted and requires intense conscious navigation.' : ''
-      }`,
-    };
+    if (!(isMercuryD1Virgo && degreeInSign > 20.0)) {
+      const isVakriUchcha = isRetrograde;
+      return {
+        chartContext,
+        planet,
+        occupiedSign,
+        degreeInSign,
+        signLord,
+        naturalRelationshipToLord: relationshipToSignLord(planet, signLord),
+        dignity: 'EXALTED',
+        deepestPointDistance: Math.abs(degreeInSign - ex.deepDegree),
+        retrogradeModifier: isVakriUchcha ? 'VAKRI_UCHCHA_NEECHA_PHALA' : 'NONE',
+        retrogradeNote: isVakriUchcha
+          ? 'Classical Law: Retrograde Exalted planet loses its smooth ease and requires intense conscious effort to manifest.'
+          : undefined,
+        description: `${chartContext} ${planet} in ${occupiedSign} is EXALTED (Uchcha). Deep exaltation point: ${ex.deepDegree}°.${
+          isVakriUchcha ? ' Being RETROGRADE, its exaltation energy is introverted and requires intense conscious navigation.' : ''
+        }`,
+      };
+    }
+    // Mercury in D1 Virgo > 20° falls through to OWN_SIGN (Swakshetra).
   }
 
   // 3. Moolatrikona check

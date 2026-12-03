@@ -1,0 +1,44 @@
+name: AstroWorld CI Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Typecheck, Unit & Precision Core Suites
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install Monorepo Workspace Dependencies
+        run: npm ci
+
+      - name: Backend Typecheck
+        run: npm --workspace=@astroworld/backend run build
+
+      - name: Frontend Lint & Build
+        run: npm --workspace=@astroworld/frontend run lint && npm --workspace=@astroworld/frontend run build
+
+      - name: Run Vitest Unit & Integration Suites
+        run: npm --workspace=@astroworld/backend run test:unit
+
+      - name: Run Classical Truth, Engine Precision & Security Gates
+        run: |
+          npm --workspace=@astroworld/backend run test:astrology
+          npm --workspace=@astroworld/backend run test:phase10:calculation-truth
+          npm --workspace=@astroworld/backend run test:phase9:all

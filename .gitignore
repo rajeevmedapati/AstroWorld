@@ -2,17 +2,19 @@ node_modules/
 build/
 dist/
 coverage/
+*.tsbuildinfo
 .DS_Store
 *.log
 .env*
 !.env.example
 
-# Datasets and heavy documents (PDFs, docx, extracted OCR)
+# Datasets and heavy documents (PDFs, docx, extracted OCR, code dumps)
 backend/datasets/
 datasets/
 *.pdf
 *.docx
 backend/scripts/extracted_*.txt
+repomix-output.xml
 
 # IDE & local agent workspace caches
 .gemini/

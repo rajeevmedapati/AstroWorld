@@ -9,8 +9,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { MapPin, X, Sparkles, ShieldCheck } from 'lucide-react';
-import { BirthProfile, isDemoOrDummyName } from '../engine/types.ts';
-import { birthProfileToUtcDate } from '../engine/astronomy.ts';
+import { BirthProfile, isDemoOrDummyName } from '../engine/index.ts';
+import { birthProfileToUtcDate } from '../engine/index.ts';
 import { CityAutocompleteInput } from './CityAutocompleteInput.tsx';
 import { VedicDatePicker } from './VedicDatePicker.tsx';
 import { VedicTimePicker } from './VedicTimePicker.tsx';
@@ -128,11 +128,11 @@ export const BirthInputModal: React.FC<BirthInputModalProps> = ({
     const parsedLatitude = Number(latitude);
     const parsedLongitude = Number(longitude);
 
-    if (!Number.isFinite(parsedLatitude) || parsedLatitude < -90 || parsedLatitude > 90) {
+    if (latitude.trim() === '' || !Number.isFinite(parsedLatitude) || parsedLatitude < -90 || parsedLatitude > 90) {
       setValidationError('Please enter a valid latitude between -90 and 90.');
       return;
     }
-    if (!Number.isFinite(parsedLongitude) || parsedLongitude < -180 || parsedLongitude > 180) {
+    if (longitude.trim() === '' || !Number.isFinite(parsedLongitude) || parsedLongitude < -180 || parsedLongitude > 180) {
       setValidationError('Please enter a valid longitude between -180 and 180.');
       return;
     }

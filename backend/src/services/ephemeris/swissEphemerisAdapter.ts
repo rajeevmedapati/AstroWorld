@@ -83,7 +83,8 @@ function buildNodeFlags(swiss: SwissModule): number {
   return (
     swiss.CalculationFlag.SwissEphemeris |
     swiss.CalculationFlag.Speed |
-    swiss.CalculationFlag.Sidereal
+    swiss.CalculationFlag.Sidereal |
+    swiss.CalculationFlag.NoNutation
   );
 }
 
@@ -158,12 +159,24 @@ function createSwissEphemerisSnapshotSync(
   const jd = swiss.dateToJulianDay(dateUtc);
   const ayanamsha = getSwissAyanamsa(jd, swiss);
   const houseAyanamsha = getSwissHouseAyanamsa(jd, swiss);
-  const houses = swiss.calculateHouses(
-    jd,
-    location.latitude,
-    location.longitude,
+  const safeLat = Math.max(-89.9999, Math.min(89.9999, location.latitude));
+  let houses: ReturnType<typeof swiss.calculateHouses> | null = null;
+  for (const sys of [
     swiss.HouseSystem.Placidus,
-  );
+    swiss.HouseSystem.Porphyrius,
+    swiss.HouseSystem.Equal,
+  ]) {
+    try {
+      houses = swiss.calculateHouses(jd, safeLat, location.longitude, sys);
+      break;
+    } catch {
+      // Placidus fails above the Arctic/Antarctic circles; fall back to Porphyrius/Equal
+      // because SiderealEphemerisSnapshot only requires Ascendant and MC.
+    }
+  }
+  if (!houses) {
+    throw new Error('Swiss Ephemeris calculateHouses failed for all fallback house systems.');
+  }
 
   return {
     source: 'swiss-ephemeris',
@@ -178,6 +191,9 @@ function createSwissEphemerisSnapshotSync(
     },
     ascendantSiderealLongitude: normalizeDegrees(
       houses.ascendant - houseAyanamsha,
+    ),
+    mcSiderealLongitude: normalizeDegrees(
+      houses.mc - houseAyanamsha,
     ),
     planets: calculateSwissPlanetaryPositions(dateUtc, swiss),
     calculationDateUtc: dateUtc.toISOString(),

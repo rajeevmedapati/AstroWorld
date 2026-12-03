@@ -6,7 +6,6 @@
  * 3. Time-Derived Upgrahas (Gulika, Mandi, Kala, Mrityu, Ardhaprahara, Yamaghantaka)
  * 4. Rigorous Bhava Bala (Bhavadhipati, Bhava Dig Bala by sign class, Bhava Drishti Bala)
  * 5. Ishta Phala and Kashta Phala
- * 6. AI Agent Integration & Tool Registry
  */
 
 import {
@@ -21,8 +20,6 @@ import {
   calculateBhavaBala,
   DEFAULT_BIRTH_PROFILE,
 } from '../../shared/index.ts';
-import { AstrologyToolRegistry } from '../src/ai_v2/tools/toolRegistry.ts';
-import { CLASSICAL_JYOTISH_KNOWLEDGE_BASE } from '../src/ai_v2/rag/knowledgeBase.ts';
 
 function assert(condition: boolean, msg: string) {
   if (!condition) {
@@ -138,33 +135,7 @@ async function runTests() {
     );
   }
 
-  // Test 6: AI Tool Registry Integration
-  console.log('\n--- 6. Testing AI V2 Tool Registry Integration ---');
-  assert(AstrologyToolRegistry.hasTool('get_chalit_chart'), 'Tool Registry has get_chalit_chart');
-  assert(AstrologyToolRegistry.hasTool('get_upgrahas'), 'Tool Registry has get_upgrahas');
-
-  const chalitToolRes = await AstrologyToolRegistry.executeTool('get_chalit_chart', {
-    birthProfile: DEFAULT_BIRTH_PROFILE,
-  });
-  assert(chalitToolRes.success, 'executeTool("get_chalit_chart") succeeded');
-  assert(chalitToolRes.data.bhavas.length === 12, 'get_chalit_chart returned 12 bhavas');
-
-  const upgrahasToolRes = await AstrologyToolRegistry.executeTool('get_upgrahas', {
-    birthProfile: DEFAULT_BIRTH_PROFILE,
-  });
-  assert(upgrahasToolRes.success, 'executeTool("get_upgrahas") succeeded');
-  assert(upgrahasToolRes.data.allUpgrahas.length === 11, 'get_upgrahas returned 11 upgrahas');
-
-  // Test 7: Knowledge Base Rules
-  console.log('\n--- 7. Testing Knowledge Base Rules ---');
-  const chalitRule = CLASSICAL_JYOTISH_KNOWLEDGE_BASE.find((r) => r.id === 'kb_bhava_chalit_sripathi_house_shift');
-  assert(chalitRule !== undefined, 'Knowledge Base contains kb_bhava_chalit_sripathi_house_shift');
-  const upgrahaRule = CLASSICAL_JYOTISH_KNOWLEDGE_BASE.find((r) => r.id === 'kb_upgrahas_mandi_gulika_sensitive_points');
-  assert(upgrahaRule !== undefined, 'Knowledge Base contains kb_upgrahas_mandi_gulika_sensitive_points');
-  const ishtaRule = CLASSICAL_JYOTISH_KNOWLEDGE_BASE.find((r) => r.id === 'kb_ishta_kashta_phala_dasha_fructification');
-  assert(ishtaRule !== undefined, 'Knowledge Base contains kb_ishta_kashta_phala_dasha_fructification');
-
-  console.log('\n🎉 ALL 18 TESTS PASSED! Deepak Kapoor Astronomy & Mathematical Astrology adaptation is verified.');
+  console.log('\n🎉 ALL TESTS PASSED! Deepak Kapoor Astronomy & Mathematical Astrology adaptation is verified.');
 }
 
 runTests().catch((err) => {

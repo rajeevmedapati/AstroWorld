@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { AIInterpretationContext } from '../engine/types.ts';
+import { AIInterpretationContext } from '../engine/index.ts';
 import { Users, Sparkles, Compass, Shield } from 'lucide-react';
 
 interface JaiminiViewProps {

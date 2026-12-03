@@ -1,9 +1,8 @@
-name: AstroWorld Production Certification
+name: AstroWorld Core Engine Certification
 
 on:
   push:
     branches:
-      - astroworld/production-certification-v2
       - main
   pull_request:
     branches:
@@ -15,8 +14,6 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/production-certification.yml'
-      - '.github/workflows/ai-v3-release-gates.yml'
-      - 'docs/release/**'
 
 jobs:
   production-certification:
@@ -43,8 +40,13 @@ jobs:
       - name: Frontend build
         run: npm --workspace=@astroworld/frontend run build
 
-      - name: Complete production certification
-        run: npm --workspace=@astroworld/backend run test:production:certification
+      - name: Core Astro Engine & Phase 9 Verification
+        run: |
+          npm --workspace=@astroworld/backend run test:unit
+          npm --workspace=@astroworld/backend run test:astrology
+          npm --workspace=@astroworld/backend run test:phase10:calculation-truth
+          npm --workspace=@astroworld/backend run test:phase12:independent-lunar
+          npm --workspace=@astroworld/backend run test:phase9:all
 
       - name: Repository status
         run: git status --short

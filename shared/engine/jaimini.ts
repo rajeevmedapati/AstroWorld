@@ -5,6 +5,7 @@
 
 import { formatDMS } from './astronomy.ts';
 import { SIGN_LORDS, ZODIAC_SIGNS } from './constants.ts';
+import { calculateVargaSignIndex } from './vargas.ts';
 import {
   CharaKaraka,
   JaiminiFacts,
@@ -70,7 +71,7 @@ export function calculateArudhaPada(
  * Calculate complete Jaimini facts suite.
  */
 const KARAKA_ROLES_8: {
-  role: 'AK' | 'AmK' | 'BK' | 'MK' | 'PK' | 'GK' | 'DK';
+  role: 'AK' | 'AmK' | 'BK' | 'MK' | 'PiK' | 'PK' | 'GK' | 'DK';
   roleName: string;
   signification: string;
 }[] = [
@@ -78,7 +79,7 @@ const KARAKA_ROLES_8: {
   { role: 'AmK', roleName: 'Amatyakaraka (अमात्यकारक)', signification: 'Career, ministership, intellect, professional achievements, and actions.' },
   { role: 'BK', roleName: 'Bhratrukaraka (भ्रातृकारक)', signification: 'Guru, mentors, spiritual guides, siblings, and moral courage.' },
   { role: 'MK', roleName: 'Matrukaraka (मातृकारक)', signification: 'Mother, emotional heart, nurturing shelter, formal schooling, and inner peace.' },
-  { role: 'PK', roleName: 'Pitrukaraka (पितृकारक)', signification: 'Father, ancestry, lineage, higher principles, and purva punya.' },
+  { role: 'PiK', roleName: 'Pitrukaraka (पितृकारक)', signification: 'Father, ancestry, lineage, higher principles, and purva punya.' },
   { role: 'PK', roleName: 'Putrakaraka (पुत्रकारक)', signification: 'Children, creative genius, speculative intellect, and disciples.' },
   { role: 'GK', roleName: 'Gnatikaraka (ज्ञातिकारक)', signification: 'Obstacles, competitive challenges, conflicts, diseases, and karmic tests.' },
   { role: 'DK', roleName: 'Darakaraka (दारकारक)', signification: 'Spouse, marriage, intimate life partners, business allies, and sensual bonding.' },
@@ -193,7 +194,7 @@ export function calculateJaiminiFacts(
   if (!karakamsaNavamshaSign) {
     const akPlanet = planets.find((p) => p.name === atmakaraka);
     if (akPlanet && typeof akPlanet.siderealLongitude === 'number') {
-      const d9SignIndex = Math.floor(akPlanet.siderealLongitude / (30 / 9)) % 12;
+      const d9SignIndex = calculateVargaSignIndex('D9', akPlanet.siderealLongitude).signIndex;
       karakamsaNavamshaSign = ZODIAC_SIGNS[d9SignIndex];
     } else {
       karakamsaNavamshaSign = 'Aries';
