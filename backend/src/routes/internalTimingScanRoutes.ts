@@ -26,6 +26,7 @@ import {
   loadInternalServiceAuthConfig,
   verifyInternalServiceRequest,
   type InternalServiceAuthConfig,
+  type InternalServiceAuthInput,
 } from '../services/internal/internalServiceAuth.ts';
 import {
   consumeTimingCapabilityOnce,
@@ -49,6 +50,7 @@ export interface InternalTimingScanRouteDependencies {
   loadInternalAuthConfig: () => InternalServiceAuthConfig;
   loadCapabilityConfig: () => CapabilitySigningConfig;
   getReplayStore: () => AtomicReplayStore;
+  verifyServiceRequest: (input: InternalServiceAuthInput) => ReturnType<typeof verifyInternalServiceRequest>;
   loadOwnedChartContext: (
     userId: string,
     chartId: string,
@@ -431,6 +433,7 @@ export function createInternalTimingScanRouter(
     loadInternalAuthConfig: dependencies.loadInternalAuthConfig ?? loadInternalServiceAuthConfig,
     loadCapabilityConfig: dependencies.loadCapabilityConfig ?? loadCapabilitySigningConfig,
     getReplayStore: dependencies.getReplayStore ?? (() => getAtomicReplayStore()),
+    verifyServiceRequest: dependencies.verifyServiceRequest ?? verifyInternalServiceRequest,
     loadOwnedChartContext: dependencies.loadOwnedChartContext ?? defaultLoadOwnedChartContext,
     nowEpochSeconds: dependencies.nowEpochSeconds ?? (() => Math.floor(Date.now() / 1000)),
   };
@@ -474,7 +477,7 @@ export function createInternalTimingScanRouter(
         const authConfig = deps.loadInternalAuthConfig();
         const replayStore = deps.getReplayStore();
 
-        const service = await verifyInternalServiceRequest({
+        const service = await deps.verifyServiceRequest({
           method: req.method,
           exactUrl: req.originalUrl,
           rawBodyBytes: rawBody,
