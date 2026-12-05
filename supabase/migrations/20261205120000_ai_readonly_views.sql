@@ -458,21 +458,6 @@ WHERE em.approval_status='APPROVED'
     (em.is_external_provider AND COALESCE(se.allow_external_embedding_transmission,FALSE))
   );
 
-CREATE VIEW ai_readonly.v_approved_rules
-WITH (security_barrier = true)
-AS
-SELECT
-  r.id,
-  r.rule_code,
-  r.domain,
-  r.school,
-  r.title,
-  r.active_version_id
-FROM public.astrology_rules r
-JOIN ai_readonly.v_approved_rule_versions rv
-  ON rv.id=r.active_version_id AND rv.rule_id=r.id
-WHERE r.is_active=TRUE;
-
 CREATE VIEW ai_readonly.v_approved_rule_versions
 WITH (security_barrier = true)
 AS
@@ -573,6 +558,21 @@ WHERE r.is_active=TRUE
       AND rv.approved_by IS DISTINCT FROM rv.created_by
     )
   );
+
+CREATE VIEW ai_readonly.v_approved_rules
+WITH (security_barrier = true)
+AS
+SELECT
+  r.id,
+  r.rule_code,
+  r.domain,
+  r.school,
+  r.title,
+  r.active_version_id
+FROM public.astrology_rules r
+JOIN ai_readonly.v_approved_rule_versions rv
+  ON rv.id=r.active_version_id AND rv.rule_id=r.id
+WHERE r.is_active=TRUE;
 
 CREATE VIEW ai_readonly.v_approved_evidence_citations
 WITH (security_barrier = true)
