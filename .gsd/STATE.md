@@ -9,25 +9,23 @@ updated: 2026-12-05
 **Milestone:** AstroWorld AI Integration  
 **Phase:** 2 - Database, Licensing & Editorial Governance  
 **Status:** planning  
-**Plan:** 2.2 - Embedding model governance and vector storage
+**Plan:** 2.3 - Immutable astrology rule versions, source lineage and evidence citations
 
 ## Last Action
 
 - Phase 1 complete: all six plans merged via PRs #4, #6, #8, #10, #12 and #14; summary at `.gsd/phases/1/1-PHASE-SUMMARY.md`.
-- Completed Plan 2.1 via PR #16 (merge commit `f63aa7debd8194eefa77fa1d35fc1332d246db1a`): additive source/edition/document/chunk migration, eight independently default-denied rights, forced RLS, SELECT-only view-owner, no ai_reader base grants, composite edition lineage, and anon profile-read revocation.
-- Plan 2.1 PostgreSQL 16 workflow run `47500189996` passed after switching to the supported Ubuntu `postgresql-client` package. Bootstrap, current Supabase baseline, migration and all rights/RLS/ownership SQL assertions passed.
-- Plan 2.1 PR standard CI run `47500190004` passed: backend typecheck, frontend lint/build, Vitest, classical truth/precision/security.
-- Plan 2.1 production certification `47500190012` passed: dependency audit, frontend build and core engine/Phase 9 checks.
+- Completed Plan 2.1 via PR #16: source/edition/document/chunk catalog, eight independently default-denied rights, forced RLS, view-owner-only SELECT, chunk/document edition lineage and anon profile read revocation. PostgreSQL 16, standard CI and production certification passed.
+- Completed Plan 2.2 via PR #18 (merge commit `bc4d583bb152e1c8b275725394d0fa2caeed67c7`): pgvector extension, provider-neutral embedding model registry, server-managed reviewer grants, two-person approval events, model-specific HNSW activation validation, vector dimension enforcement, provider-specific rights and immediate RLS visibility revocation.
+- Plan 2.2 PostgreSQL/pgvector workflow run `47500996686` passed both migrations and all three SQL assertion sets; standard CI `47500996683` and production certification `47500996675` passed.
 - Main remains protected; all changes merged through PRs.
-- The current schema now contains the four knowledge-catalog tables; embeddings, rule-version tables, approved views and AI persistence are not yet present.
+- Current database has knowledge catalog and embedding governance; immutable rule versions, registry snapshots, source lineage, evidence citations and approved retrieval views are next.
 
 ## Next Steps
 
-1. Complete Plan 2.2: provider-neutral embedding model registry, independent approval authority, pgvector storage, dimension checks, per-model HNSW activation and local/external embedding-right enforcement.
-2. Complete Plan 2.3: immutable astrology rule versions, source lineage, evidence citations and two-person editorial approvals.
-3. Complete Plan 2.4: hardened view-owner/reader roles, security-barrier approved views, fail-closed multi-source rights conjunction and revocation behavior.
-4. Complete Plan 2.5: AI conversations/messages, user preferences/consent, memory and audit records.
-5. Verify Phase 2 against PostgreSQL 16/pgvector before beginning Python implementation.
+1. Complete Plan 2.3: versioned fact/template/contradiction registries, immutable astrology rule versions, bounded AST/template validation, source lineage, independent astrology_editor approval and evidence citations.
+2. Complete Plan 2.4: harden view-owner/reader roles and create security-barrier approved views with fail-closed multi-source rights aggregation and immediate revocation.
+3. Complete Plan 2.5: AI conversations/messages, user preferences/consent, memory and audit records.
+4. Verify all Phase 2 database acceptance against PostgreSQL 16/pgvector before beginning Python implementation.
 
 ## Active Decisions
 
@@ -40,26 +38,25 @@ updated: 2026-12-05
 | Swiss Ephemeris | Disabled for AI production until independent precision/convergence evidence and license approval | 2026-12-05 | Release gate |
 | Source rights | Eight independent rights, each NOT NULL DEFAULT FALSE; source-derived rules require non-empty lineage and fail-closed conjunction | 2026-12-05 | Phase 2 |
 | Embedding model governance | Provider-neutral dimensions and metrics; independent ai_governance_admin/platform_admin approval; model-specific HNSW index required before activation | 2026-12-05 | Phase 2-3 |
-| Embedding transmission | Local and external embeddings are separate rights; external text transmission stays disabled unless that edition explicitly permits it | 2026-12-05 | Phase 2-3 |
+| Rule governance | Immutable v1.0 fact/template/contradiction registry pins, restricted AST/template grammar, SOURCE_DERIVED lineage and independent astrology_editor approval | 2026-12-05 | Phases 2-3 |
+| Originality provenance | ORIGINAL_SYNTHESIS requires content-hash-bound creator attestation plus independent astrology_editor approval; unknown provenance fails closed | 2026-12-05 | Phase 2 |
 | AI reader | Separate NOBYPASSRLS reader role may query approved `ai_readonly.v_approved_*` views only; zero base-table grants | 2026-12-05 | Phase 2-3 |
 
 ## Blockers
 
-- No methodology/product blocker for Plan 2.2. No embedding vendor/model is selected in this phase; model registration remains provider-neutral.
+- No methodology/product blocker for Plan 2.3.
 - Deployment provisioning remains a separate gate before enabling internal service traffic: provision both key rings outside Git and inject a shared Redis-compatible atomic store.
 - GitHub Actions and repository APIs are available; no live production Supabase project or deployment runtime is connected.
 
 ## Risks and Constraints
 
 - Public availability does not imply AI/commercial/retrieval permission. All eight source rights default to false; source text is unavailable unless active rights and evidence are present.
-- The view-owner cannot own base tables, bypass RLS or receive DML. It must receive SELECT only and explicit policies on every base dependency.
-- `knowledge_documents` requires its own view-owner RLS policy even where chunk/document joins exist.
-- PostgreSQL `BOOL_AND` ignores NULL; future rights aggregation must use `BOOL_AND(COALESCE(flag, FALSE))` and reject empty lineage for source-derived rules.
-- Embedding HNSW indexes are dimension/model-specific; activation must fail until a matching partial expression index and operator class exists.
-- Local embedding permission and external embedding transmission permission are independent; database writes and retrieval must check the corresponding right.
-- No source text or license is preloaded. Phase 2 establishes governance mechanics only; it does not assert any edition is public domain or cleared for use.
-- No Python service, provider SDK, external embedding API, public AI route or external LLM transmission is allowed in Phase 2.
-- PostgreSQL test bootstrap is fixture-only and must never enter production migrations.
+- Every SOURCE_DERIVED rule needs >=1 edition in immutable lineage. Any linked source without storage/extraction/retrieval/commercial rights, valid license/evidence or active dates blocks approval or active-view eligibility.
+- Rights conjunctions must use non-empty lineage and `BOOL_AND(COALESCE(flag,FALSE))`; NULL or an empty set is never permission.
+- ORIGINAL_SYNTHESIS with unknown source origin is not a bypass: attestation is bound to content hash and independently approved.
+- Rule conditions are restricted ASTs; all templates are plain text with exact registered placeholders. No eval, SQL, Jinja or arbitrary JSONPath.
+- Citation quote excerpts are withheld unless the source edition separately grants allow_verbatim_quote.
+- No source text or license is preloaded. No public AI route, Python service, provider SDK or external LLM/embedding network calls are allowed in Phase 2.
 - Phase 1 code is complete, but production internal timing calls remain disabled until deployment provisions the required key rings and shared atomic store.
 
 ## Session Context
