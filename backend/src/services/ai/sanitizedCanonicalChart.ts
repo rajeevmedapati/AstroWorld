@@ -397,7 +397,7 @@ export interface SanitizedUpgrahasFacts {
 type SanitizedChartWithoutHash = Omit<SanitizedCanonicalChartV1, 'chartContentHashSha256'>;
 
 const ISO_TIMESTAMP =
-  /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,3}))?(Z|([+-])(\\d{2}):(\\d{2}))$/;
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|([+-])(\d{2}):(\d{2}))$/;
 
 function daysInMonth(year: number, month: number): number {
   if (month === 2) {
@@ -946,29 +946,29 @@ function mapEvidenceFactPath(record: EvidenceRecord): string {
       if (path === 'chart.ascendant.siderealLongitude') return '/ascendant/siderealLongitude';
       break;
     case 'D1_PLANET_DIGNITY':
-      match = /^chart\\.d1\\.planets\\.([A-Za-z]+)$/.exec(path);
+      match = /^chart\.d1\.planets\.([A-Za-z]+)$/.exec(path);
       if (match) return '/planets/by-name/' + safeSelectorSegment(match[1], 'planet');
       break;
     case 'VARGA_PLANET_PLACEMENT':
-      match = /^vargas\\.(D1|D2|D3|D4|D7|D9|D10|D12|D16|D20|D24|D27|D30|D40|D45|D60)\\.planets\\.([A-Za-z]+)$/.exec(path);
+      match = /^vargas\.(D1|D2|D3|D4|D7|D9|D10|D12|D16|D20|D24|D27|D30|D40|D45|D60)\.planets\.([A-Za-z]+)$/.exec(path);
       if (match) return '/vargas/' + match[1] + '/planets/by-name/' + safeSelectorSegment(match[2], 'planet');
       break;
     case 'DASHA_ACTIVE_HIERARCHY':
       if (path === 'dasha.currentHierarchy') return '/dasha/currentHierarchy';
       break;
     case 'DASHA_PERIOD_BOUNDARY':
-      match = /^dasha\\.currentHierarchy\\.(mahadasha|antardasha|pratyantardasha)\\.(start|end)DateIso$/.exec(path);
+      match = /^dasha\.currentHierarchy\.(mahadasha|antardasha|pratyantardasha)\.(start|end)DateIso$/.exec(path);
       if (match) return '/dasha/currentHierarchy/' + match[1] + '/' + match[2] + 'DateIso';
       break;
     case 'YOGA_STRUCTURAL_PRESENCE':
-      match = /^yogas\\.([a-z0-9_-]+)\\.present$/.exec(path);
+      match = /^yogas\.([a-z0-9_-]+)\.present$/.exec(path);
       if (match) return '/yogas/by-id/' + safeSelectorSegment(match[1], 'yoga') + '/present';
       break;
     case 'ASHTAKAVARGA_SAV_TOTAL':
       if (path === 'ashtakavarga.sarvashtakavargaTotal') return '/ashtakavarga/sarvashtakavargaTotal';
       break;
     case 'GOCHARA_TRANSIT_POSITION':
-      match = /^transits\\.planets\\.([A-Za-z]+)$/.exec(path);
+      match = /^transits\.planets\.([A-Za-z]+)$/.exec(path);
       if (match) return '/transits/planets/by-name/' + safeSelectorSegment(match[1], 'transit planet');
       break;
     case 'UNKNOWN_EVENT_DATE_LIMITATION':
@@ -981,22 +981,22 @@ function mapEvidenceFactPath(record: EvidenceRecord): string {
       if (path === 'jaimini.atmakaraka') return '/jaimini/atmakaraka';
       break;
     case 'SHADBALA_CLASSICAL_TOTAL':
-      match = /^strength\\.completeShadbala\\.([A-Za-z]+)\\.totalVirupas$/.exec(path);
+      match = /^strength\.completeShadbala\.([A-Za-z]+)\.totalVirupas$/.exec(path);
       if (match) return '/strength/shadbala/by-planet/' + safeSelectorSegment(match[1], 'strength planet') + '/totalVirupas';
       break;
     case 'COMPLETE_SHADBALA_AVAILABILITY':
       if (path === 'strength.completeShadbala.available') return '/strength/shadbala/availability';
       break;
     case 'BHAVA_BALA_TOTAL':
-      match = /^strength\\.bhavaBala\\.([1-9]|1[0-2])\\.totalVirupas$/.exec(path);
+      match = /^strength\.bhavaBala\.([1-9]|1[0-2])\.totalVirupas$/.exec(path);
       if (match) return '/strength/bhavaBala/by-house/' + match[1] + '/totalVirupas';
       break;
     case 'CHALIT_PLANET_PLACEMENT':
-      match = /^chalit\\.planets\\.([A-Za-z]+)$/.exec(path);
+      match = /^chalit\.planets\.([A-Za-z]+)$/.exec(path);
       if (match) return '/chalit/planets/by-name/' + safeSelectorSegment(match[1], 'Chalit planet');
       break;
     case 'DOSHA_STRUCTURAL_STATUS':
-      match = /^doshas\\.([a-z0-9_-]+)$/.exec(path);
+      match = /^doshas\.([a-z0-9_-]+)$/.exec(path);
       if (match) return '/doshas/by-id/' + safeSelectorSegment(match[1], 'Dosha');
       break;
     default:
