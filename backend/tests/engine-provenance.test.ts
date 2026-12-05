@@ -87,13 +87,11 @@ describe('canonical structural facts and provenance', () => {
     }
 
     for (const planet of context.planets) {
-      if (planet.retrogradeDignityNote !== undefined) {
-        expect([
-          'VAKRI_NEECHA_UCHCHA_PHALA',
-          'VAKRI_UCHCHA_NEECHA_PHALA',
-          'NONE',
-        ]).toContain(planet.retrogradeDignityModifier);
-      }
+      expect([
+        'VAKRI_NEECHA_UCHCHA_PHALA',
+        'VAKRI_UCHCHA_NEECHA_PHALA',
+        'NONE',
+      ]).toContain(planet.retrogradeDignityModifier);
     }
 
     const allowedMitigators = new Set([
@@ -106,6 +104,17 @@ describe('canonical structural facts and provenance', () => {
       expect(Array.isArray(dosha.mitigationCodes)).toBe(true);
       expect(dosha.mitigationCodes.every((code) => allowedMitigators.has(code))).toBe(true);
     }
+
+    const mars = context.planets.find((planet) => planet.name === 'Mars')!;
+    const jupiter = context.planets.find((planet) => planet.name === 'Jupiter')!;
+    const saturn = context.planets.find((planet) => planet.name === 'Saturn')!;
+    const expectedKujaCodes: string[] = [];
+    if (mars.sign === 'Capricorn') expectedKujaCodes.push('MARS_EXALTED');
+    else if (mars.sign === 'Aries' || mars.sign === 'Scorpio') expectedKujaCodes.push('MARS_OWN_SIGN');
+    if (hasParashariFullAspect(jupiter, mars)) expectedKujaCodes.push('JUPITER_FULL_PARASHARI_ASPECT_ON_MARS');
+    if (hasParashariFullAspect(saturn, mars)) expectedKujaCodes.push('SATURN_FULL_PARASHARI_ASPECT_ON_MARS');
+    expect(context.doshas.find((dosha) => dosha.id === 'kuja_dosha')?.mitigationCodes).toEqual(expectedKujaCodes);
+    expect(context.doshas.find((dosha) => dosha.id === 'kala_sarpa')?.mitigationCodes).toEqual([]);
   });
 
   it('covers D9 and D10 placements plus strength, Bhava Bala, Chalit and Dosha facts', () => {
@@ -163,9 +172,44 @@ describe('canonical structural facts and provenance', () => {
         expect(record).toBeDefined();
         expect(record?.valueType).toBe('TIMESTAMP');
         expect(record?.canonicalValue).toBe(expectedValue);
-        expect(Date.parse(String(record?.canonicalValue))).not.toBeNaN();
+        expect(new Date(String(record?.canonicalValue)).toISOString()).toBe(expectedValue);
       }
     }
+  });
+
+  it('fails closed when complete Shadbala is absent', () => {
+    const strengthWithoutComplete = {
+      ...context.strength,
+      completeShadbala: undefined,
+    };
+    const evidence = buildEvidencePool(
+      context.ascendant,
+      context.planets,
+      context.houses,
+      context.chalit!,
+      context.vargas,
+      context.panchanga,
+      context.dasha,
+      strengthWithoutComplete,
+      context.yogas,
+      context.doshas,
+      context.jaimini,
+      context.ashtakavarga,
+      context.transits,
+      context.timingSignals,
+      context.ephemeris,
+    );
+
+    expect(
+      evidence.some((item) => item.ruleReferenceCode === 'SHADBALA_CLASSICAL_TOTAL'),
+    ).toBe(false);
+    expect(
+      evidence.find((item) => item.evidenceId === 'EVID_SHADBALA_COMPLETE_UNAVAILABLE'),
+    ).toMatchObject({
+      ruleReferenceCode: 'COMPLETE_SHADBALA_AVAILABILITY',
+      valueType: 'BOOLEAN',
+      canonicalValue: false,
+    });
   });
 
   it('emits unique, typed and repeatable evidence identifiers and values', () => {
@@ -183,6 +227,9 @@ describe('canonical structural facts and provenance', () => {
       expect(item.factPath).not.toContain(TEST_BENCHMARK_PROFILE.name);
       expect(item.factPath).not.toContain(String(TEST_BENCHMARK_PROFILE.latitude));
       expect(item.factPath).not.toContain(String(TEST_BENCHMARK_PROFILE.longitude));
+      expect(item.factPath.toLowerCase()).not.toContain(TEST_BENCHMARK_PROFILE.timezone.toLowerCase());
+      expect(item.evidenceId).not.toContain(String(TEST_BENCHMARK_PROFILE.year));
+      expect(item.factPath).not.toContain(String(TEST_BENCHMARK_PROFILE.year));
     }
 
     const rebuilt = buildEvidencePool(
