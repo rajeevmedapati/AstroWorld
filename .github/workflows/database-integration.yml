@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:16
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -95,3 +95,12 @@ jobs:
           PGPASSWORD: postgres
           PGDATABASE: astroworld_test
         run: psql -v ON_ERROR_STOP=1 -f backend/scripts/db/verify-knowledge-catalog.sql
+
+      - name: Verify embedding model approval, HNSW and vector rights
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: astroworld_test
+        run: psql -v ON_ERROR_STOP=1 -f backend/scripts/db/verify-embedding-models.sql
