@@ -428,9 +428,70 @@ BEGIN
 END
 $$;
 
+INSERT INTO public.astrology_rules (id,rule_code,domain,school,title)
+VALUES
+ ('70000000-0000-4000-8000-000000000011','TEST_BAD_TEMPLATE_EXEC','GENERAL','PARASHARI','Synthetic executable template rule'),
+ ('70000000-0000-4000-8000-000000000012','TEST_ORIGINAL_NO_ATTEST','GENERAL','SHARED_CLASSICAL','Synthetic unattested originality rule');
+
+INSERT INTO public.astrology_rule_versions (
+ id,rule_id,version_number,fact_registry_version,template_registry_version,
+ contradiction_registry_version,analytical_pillar,evidence_role,rule_system,
+ origin_type,condition_spec,effect_template,created_by
+) VALUES
+ (
+  '71000000-0000-4000-8000-000000000011',
+  '70000000-0000-4000-8000-000000000011',1,'1.0','1.0','1.0',
+  'NATAL_D1','PRIMARY','PARASHARI','SOURCE_DERIVED',
+  '{"op":"LEAF","selector":"planet.saturn.house_number","operator":"EQ","value":7}'::jsonb,
+  'Run eval() on {{planet.saturn.house_number}}','60000000-0000-4000-8000-000000000001'
+ );
+
+INSERT INTO public.rule_version_source_lineage (
+ rule_version_id,edition_id,source_role,created_by
+) VALUES (
+ '71000000-0000-4000-8000-000000000011',
+ '20000000-0000-4000-8000-000000000001','PRIMARY',
+ '60000000-0000-4000-8000-000000000001'
+);
+
+DO $$
+BEGIN
+  BEGIN
+    INSERT INTO public.rule_approval_events (
+      rule_version_id,event_type,from_status,to_status,reviewer_id,rationale
+    ) VALUES (
+      '71000000-0000-4000-8000-000000000011','SUBMITTED','DRAFT','IN_REVIEW',
+      '60000000-0000-4000-8000-000000000001','Executable template rejection'
+    );
+    RAISE EXCEPTION 'Executable template unexpectedly submitted';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.astrology_rule_versions (
+      id,rule_id,version_number,fact_registry_version,template_registry_version,
+      contradiction_registry_version,analytical_pillar,evidence_role,rule_system,
+      origin_type,condition_spec,effect_template,created_by
+    ) VALUES (
+      '71000000-0000-4000-8000-000000000012',
+      '70000000-0000-4000-8000-000000000012',1,'1.0','1.0','1.0',
+      'NATAL_D1','CONTEXTUAL','SHARED_CLASSICAL','ORIGINAL_SYNTHESIS',
+      '{"op":"LEAF","selector":"planet.saturn.house_number","operator":"EQ","value":7}'::jsonb,
+      'Missing originality attestation','60000000-0000-4000-8000-000000000001'
+    );
+    RAISE EXCEPTION 'Unattested ORIGINAL_SYNTHESIS draft unexpectedly registered';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END
+$$;
+
 -- Content, lineage and events are immutable after submission/creation.
 DO $$
 BEGIN
+RESET ROLE;
+
   BEGIN
     UPDATE public.astrology_rule_versions
        SET effect_template='Mutated after submission'
@@ -452,6 +513,14 @@ BEGIN
        SET rationale='mutated'
      WHERE rule_version_id='71000000-0000-4000-8000-000000000001';
     RAISE EXCEPTION 'Rule approval event mutation unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
+    UPDATE public.evidence_citations
+       SET page_range='mutated'
+     WHERE rule_version_id='71000000-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'Evidence citation mutation unexpectedly succeeded';
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
