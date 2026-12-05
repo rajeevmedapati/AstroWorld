@@ -561,7 +561,7 @@ ALTER VIEW ai_readonly.v_approved_rules OWNER TO astroworld_ai_view_owner;
 ALTER VIEW ai_readonly.v_approved_rule_versions OWNER TO astroworld_ai_view_owner;
 ALTER VIEW ai_readonly.v_approved_evidence_citations OWNER TO astroworld_ai_view_owner;
 
-REVOKE ALL ON ALL TABLES IN SCHEMA ai_readonly FROM PUBLIC, anon, authenticated, service_role, astroworld_table_owner, astroworld_ai_view_owner, astroworld_ai_reader;
+REVOKE ALL ON ALL TABLES IN SCHEMA ai_readonly FROM PUBLIC, anon, authenticated, service_role, astroworld_table_owner, astroworld_ai_reader;
 GRANT USAGE ON SCHEMA ai_readonly TO astroworld_ai_reader;
 GRANT SELECT ON TABLE
   ai_readonly.v_approved_knowledge_sources,
