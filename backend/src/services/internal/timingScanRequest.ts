@@ -319,6 +319,7 @@ export function parseTimingScanRequest(
         400,
         'EXCESSIVE_SAMPLING_REQUESTED',
         'Transit scan would exceed the 120-sample limit.',
+        { minStepDays, expectedSamples },
       );
     }
     params.stepDays = stepDays;
