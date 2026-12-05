@@ -49,19 +49,37 @@ The diagnostics workflow queried npm registry metadata for:
 
 Vitest 4.1.12 reports Node.js compatibility `^20 || ^22 || >=24` and Vite peer compatibility `^6 || ^7 || ^8`; this project uses Node.js 22 and Vite 8.4.1.
 
-## Verification still required after remediation
-
 ## Lockfile-generation toolchain
 
 Node.js 22 on the hosted runner includes npm 10.9.9. The fresh-lock attempt reproduced npm/cli issue [#9787](https://github.com/npm/cli/issues/9787): Arborist 8.0.5 crashes in `#loadPeerSet` with `Cannot read properties of null (reading 'edgesOut')` while resolving Vitest 4.1.12's optional peer set. The issue's verified version matrix identifies npm 11.6.0 as containing the null-parent guard. Therefore the CI lockfile-refresh job uses npm 11.6.0 only to generate the package-lock. The standard build, `npm ci`, production certification, and deployment workflows remain on Node.js 22's default npm; the lockfile remains lockfileVersion 3 and must pass a clean npm 10.9.9 install before merge.
 
 This is a package-manager tooling workaround backed by the runner log, not a reason to weaken peer resolution or commit an `.npmrc` with `legacy-peer-deps`.
 
-The baseline report is not evidence of a successful fix. The implementation PR must prove:
-1. `npm ci` succeeds from the regenerated lockfile.
-2. `npm audit --omit=dev --audit-level=high` exits 0.
-3. `npm audit --audit-level=moderate` exits 0.
-4. Backend typecheck, frontend lint/build, Vitest, Phase 9 security/precision tests, Phase 10 calculation-truth, and Phase 12 independent-lunar suites pass.
-5. The resulting lockfile has no installed vulnerable `body-parser`, `qs`, `vite`, `@vitest/mocker`, `tinypool`, or `ws` nodes.
+## Remediation result — regenerated lockfile
+
+**Generated in CI:** workflow run `47493442540`, job `145591132230`  
+**Generated package-lock blob (committed by the CI lockfile-commit job):** `7954c9d108b588f73c0c4cb0ccc42fec8cfbdd9e`  
+**Lock format:** `lockfileVersion: 3`, 308 package entries.
+
+Resolved packages:
+- `body-parser@1.20.9`
+- root `qs@6.16.2`; SuperAgent's nested development dependency resolves `qs@6.17.1`
+- `vite@8.4.1`
+- `@vitejs/plugin-react@6.3.1`
+- `@tailwindcss/vite@4.3.5` and `tailwindcss@4.3.5`
+- `vitest@4.1.12` and `@vitest/mocker@4.1.12`
+
+The regenerated lock has no `tinypool`, `ws`, or `@google/genai` package nodes. The earlier `ws` entry and Google GenAI nodes were stale lock-only entries; they are gone after rebuilding from the actual workspace manifests.
+
+**CI proof from the regenerated lock:** clean `npm ci` succeeded; the patched-package-graph check passed; full audit reported 0 vulnerabilities; production-only audit reported 0 vulnerabilities. The npm 11.6.0 runtime was used only for lockfile generation because npm 10.9.9 has the documented Arborist optional-peer bug described above. The lockfile is version 3, and the normal Node 22/npm 10.9.9 typecheck/build/test and production-certification workflows must also pass on the committed branch before merge.
+
+## Final verification gate
+
+- [x] Regenerated lockfile has no installed vulnerable `body-parser`, `qs`, `vite`, `@vitest/mocker`, `tinypool`, or `ws` nodes.
+- [x] Full workspace audit: 0 vulnerabilities.
+- [x] Production-only audit: 0 vulnerabilities.
+- [x] Clean install with the lockfile generator: pass.
+- [ ] Standard Node 22/npm 10.9.9 `npm ci` in the repository CI workflow: pending.
+- [ ] Backend typecheck, frontend lint/build, Vitest, Phase 9 security/precision, Phase 10 calculation-truth, and Phase 12 independent-lunar suites: pending final PR workflow run.
 
 No advisory is suppressed. No `npm audit fix --force`, broad override, or audit workflow weakening is used.
