@@ -127,7 +127,7 @@ describe('private timing scan endpoint security', () => {
       .post('/internal/v1/engine/timing-scan')
       .set('Content-Type', 'application/json')
       .set(payload.headers)
-      .send(payload.rawBody);
+      .send(payload.rawBody.toString('utf8'));
 
     expect(capturedAuthInputs).toHaveLength(1);
     expect(capturedAuthInputs[0].exactUrl).toBe('/internal/v1/engine/timing-scan');
@@ -174,7 +174,7 @@ describe('private timing scan endpoint security', () => {
       .post('/internal/v1/engine/timing-scan')
       .set('Content-Type', 'application/json')
       .set(payload.headers)
-      .send(tamperedBody);
+      .send(tamperedBody.toString('utf8'));
 
     expect(response.status).toBe(401);
     expect(response.body.errorCode).toBe('UNAUTHORIZED_SERVICE');
@@ -207,7 +207,7 @@ describe('private timing scan endpoint security', () => {
       .set('Content-Type', 'application/json')
       .set('Origin', 'https://astroworld.example')
       .set(payload.headers)
-      .send(payload.rawBody);
+      .send(payload.rawBody.toString('utf8'));
     expect(response.status).toBe(403);
     expect(response.body.errorCode).toBe('FORBIDDEN_OPERATION');
   });
@@ -220,7 +220,7 @@ describe('private timing scan endpoint security', () => {
       .post('/internal/v1/engine/timing-scan?debug=true')
       .set('Content-Type', 'application/json')
       .set(payload.headers)
-      .send(payload.rawBody);
+      .send(payload.rawBody.toString('utf8'));
     expect(response.status).toBe(400);
     expect(response.body.errorCode).toBe('VALIDATION_ERROR');
     expect(loader).not.toHaveBeenCalled();
@@ -234,7 +234,7 @@ describe('private timing scan endpoint security', () => {
       .post('/internal/v1/engine/timing-scan')
       .set('Content-Type', 'application/json')
       .set(payload.headers)
-      .send(payload.rawBody);
+      .send(payload.rawBody.toString('utf8'));
     expect(response.status).toBe(404);
     expect(response.body.errorCode).toBe('CHART_NOT_FOUND');
     expect(loader).toHaveBeenCalledWith(USER_ID, CHART_ID, new Date(TO));
@@ -247,7 +247,7 @@ describe('private timing scan endpoint security', () => {
       .post('/internal/v1/engine/timing-scan')
       .set('Content-Type', 'application/json')
       .set(payload.headers)
-      .send(payload.rawBody);
+      .send(payload.rawBody.toString('utf8'));
     expect(first.status).toBe(200);
 
     const replayHeaders = createInternalServiceSignature({
@@ -262,7 +262,7 @@ describe('private timing scan endpoint security', () => {
       .post('/internal/v1/engine/timing-scan')
       .set('Content-Type', 'application/json')
       .set(replayHeaders)
-      .send(payload.rawBody);
+      .send(payload.rawBody.toString('utf8'));
     expect(second.status).toBe(409);
     expect(second.body.errorCode).toBe('CAPABILITY_ALREADY_CONSUMED');
   });
@@ -288,7 +288,7 @@ describe('private timing scan endpoint security', () => {
       .post('/internal/v1/engine/timing-scan')
       .set('Content-Type', 'application/json')
       .set(headers)
-      .send(rawBody);
+      .send(rawBody.toString('utf8'));
     expect(response.status, JSON.stringify(response.body)).toBe(403);
     expect(response.body.errorCode).toBe('FORBIDDEN_OPERATION');
   });
