@@ -449,7 +449,6 @@ BEGIN
     RAISE EXCEPTION 'Rule template must be non-empty and <= 5000 characters' USING ERRCODE = '23514';
   END IF;
   IF p_template ~ '[[:cntrl:]]'
-     OR p_template LIKE '%{% %'
      OR position('{%' IN p_template) > 0
      OR position('{#' IN p_template) > 0
      OR p_template ~ '<[^>]+>'
