@@ -120,8 +120,10 @@ jobs:
         with:
           node-version: 22
 
-      - name: Regenerate lockfile from workspace manifests
-        run: npm install --package-lock-only --ignore-scripts
+      - name: Rebuild lockfile from workspace manifests
+        run: |
+          rm package-lock.json
+          npm install --package-lock-only --ignore-scripts
 
       - name: Clean install from regenerated lockfile
         run: npm ci
