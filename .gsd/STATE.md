@@ -6,55 +6,62 @@ updated: 2026-12-05
 
 ## Current Position
 
-**Milestone:** AstroWorld AI Integration
-**Phase:** 1 - Engine, Privacy & Internal Tool Hardening
-**Status:** planning
-**Plan:** 1.6 - Internal HMAC, one-time capabilities and bounded timing scans
+**Milestone:** AstroWorld AI Integration  
+**Phase:** 2 - Database, Licensing & Editorial Governance  
+**Status:** planning  
+**Plan:** 2.1 - License-aware knowledge catalog foundation
 
 ## Last Action
 
-- Completed Phase 0.2 specification and merged it to protected main via PR #1.
-- Completed Plan 1.1 dependency remediation via PR #4: full/production audits zero vulnerabilities, standard Node 22/npm 10 CI and production certification passed.
-- Completed Plan 1.2 strict server compute validation via PR #6: user POST requires validated BirthProfile, no demo fallback, exact evaluation instant, generic errors and explicit benchmark route; standard CI/certification passed.
-- Completed Plan 1.3 fingerprint removal via PR #8: unsafe name/DOB fingerprint deleted and public export regression guard added; standard CI/certification passed.
-- Completed Plan 1.4 typed facts/provenance via PR #10: structural day/night, Dasha year, dignity/transit/Dosha codes and expanded D10/strength/Bhava/Chalit/Dasha provenance; no astronomical formulas changed; CI/certification passed.
-- Completed Plan 1.5 sanitized chart v1.0 via PR #12 (`03a288bb4fb399d379e91b3ca4158fbe3d2749b4`): explicit nested DTO pickers, PII/prose exclusions, registered evidence selectors, bounded Dasha, complete Shadbala gate, separate Western overlay, RFC 8785 canonical JSON, SHA-256 hash. Recursive privacy/JCS/hash tests, standard CI and production certification passed.
-- Confirmed `main.protected = true`; all changes were merged through PRs.
+- Closed Phase 1 after all six implementation plans merged into protected `main` through PRs #4, #6, #8, #10, #12 and #14.
+- Confirmed PRs #10, #12 and #14 standard CI and production-certification workflows completed successfully.
+- Phase 1 completion evidence is recorded in `.gsd/phases/1/1-PHASE-SUMMARY.md`.
+- Plan 1.6 raw-byte HMAC, separate service/capability key rings, 60-second clock skew, 120-second nonce TTL, atomic replay store, one-time capability jti, chart ownership validation and strict timing limits are merged.
+- Main remains protected; no direct main writes were used.
+- Current Supabase baseline contains profiles, kundli_charts, user_bookmarks and audit_logs only. No AI knowledge/rule tables or migrations directory exist yet.
+- Plan 2.1 is the first additive migration for source/edition/document/chunk tables, independent rights and the constrained view-owner row boundary.
 
 ## Next Steps
 
-1. Complete Plan 1.6: raw-byte HMAC, key rotation, atomic nonce replay protection, one-time `jti` capability, strict request/ownership checks, and no-clamp timing engine limits.
-2. Verify all Phase 1 must-haves and produce an empirical phase completion summary.
-3. Start Phase 2 database/RLS/licensing/editorial governance plans only after Phase 1 is verified.
+1. Execute Plan 2.1 and verify the migration against a clean PostgreSQL 16 instance in GitHub Actions.
+2. Execute Plan 2.2 for embedding models/vector records and server-governed embedding approval.
+3. Execute Plan 2.3 for immutable astrology rule versions, source lineage, citations and approval-event integrity.
+4. Execute Plan 2.4 for view-owner/reader roles, security-barrier views, fail-closed rights conjunction and query-time revocation.
+5. Execute Plan 2.5 for AI conversations/messages, preferences/consent, user memory and audit records.
+6. Verify Phase 2 against PostgreSQL before beginning Python implementation.
 
 ## Active Decisions
 
 | Decision | Choice | Made | Affects |
 |---|---|---|---|
-| AI calculation authority | Express + `@astroworld/shared` server path; Astronomy Engine + Lahiri baseline; independent precision verification required | 2026-12-05 | Phases 1, 3, 4 |
-| External LLM | Provider-neutral; external transmission disabled until residency, ZDR/non-training, DPA/security, and per-user consent gates pass | 2026-12-05 | Phases 3, 4 |
-| Production coordination | Shared managed Redis-compatible atomic state required for nonce replay, capability jti, idempotency, quota and cache consistency; no new Redis SDK until deployment adapter decision | 2026-12-05 | Phases 1, 3, 4 |
-| Interpretive system | Explicit `PARASHARI` / `JAIMINI` / `SHARED_CLASSICAL` rule tags; no implicit cross-system convergence | 2026-12-05 | Phases 2, 3, 4 |
-| Swiss Ephemeris | Disabled for AI production until independent precision/convergence evidence and license approval | 2026-12-05 | Phase 1 release gate |
-| Dependency audit | Full and production audits both clean; no advisory exceptions or forced upgrades | 2026-12-05 | Phase 1 |
-| Chart identity | No derived DOB/name fingerprint; server-issued chartRefId and userId/chartId-scoped HMAC are required for AI/cache identities | 2026-12-05 | Phases 1, 2, 4 |
-| Internal service security | Separate rotating INTERNAL_AUTH_KEYS_JSON and CAPABILITY_SIGNING_KEYS_JSON; HMAC raw body canonicalization; shared atomic store required in production | 2026-12-05 | Phases 1, 3, 4 |
+| AI calculation authority | Express + `@astroworld/shared` server path; Astronomy Engine + Lahiri baseline | 2026-12-05 | All phases |
+| External LLM | Provider-neutral; external transmission disabled until provider residency, ZDR/non-training, DPA/security and per-user consent gates pass | 2026-12-05 | Phases 3-4 |
+| Production coordination | Shared managed Redis-compatible atomic state required for nonce replay, capability jti, idempotency, quota and cache consistency | 2026-12-05 | Phases 1, 3-4 |
+| Interpretive system | Explicit `PARASHARI` / `JAIMINI` / `SHARED_CLASSICAL`; no implicit cross-system convergence | 2026-12-05 | Phases 2-3 |
+| Swiss Ephemeris | Disabled for AI production until independent precision/convergence evidence and license approval | 2026-12-05 | Release gate |
+| Source rights | Eight independent rights, each NOT NULL DEFAULT FALSE; source-derived rules require non-empty lineage and fail-closed conjunction | 2026-12-05 | Phase 2 |
+| Rule governance | Immutable version pins for fact/template/contradiction registries; two-person approval with server-verified roles | 2026-12-05 | Phases 2-3 |
+| AI reader | Separate NOBYPASSRLS reader role may query approved `ai_readonly.v_approved_*` views only; zero base-table grants | 2026-12-05 | Phase 2-3 |
 
 ## Blockers
 
-- No product/methodology blocker for Plan 1.6. Production operation will remain fail-closed until deployment supplies separate key rings and injects a shared Redis-compatible atomic store; these secrets must be provisioned outside git.
-- GitHub Actions is the execution environment exposed here; no local shell or deployment runtime is available.
+- No methodology/product blocker for Plan 2.1.
+- Deployment provisioning remains a separate gate before enabling internal service traffic: provision both key rings outside Git and inject a shared Redis-compatible atomic store.
+- GitHub Actions and repository APIs are available; no live production Supabase project or deployment runtime is connected.
 
-## Concerns
+## Risks and Constraints
 
-- In-memory replay state is permitted only for local development and isolated tests; it cannot be used in production or staging, even for one instance.
-- Internal authentication hashes exact request bytes before JSON parsing and rejects query strings. HMAC does not itself solve SSRF; private egress, static internal URLs and redirect rejection belong to the later Python/gateway deployment plans.
-- The timing engine currently clamps requests above five years and silently caps sampling. Plan 1.6 must convert these to explicit validation failures at the engine entrypoint, not just route-level guards.
-- The timing route must load `kundli_charts` using both `(id, user_id)` predicates and recalculate via the configured server-side ephemeris. It must not accept birth data/chart facts from Python.
-- No public AI route, Python implementation, provider SDK, Redis dependency, database migration, or external model transmission is included in Phase 1.
+- Public availability does not imply AI/commercial/retrieval permission. All eight source rights default to false; source text is unavailable unless active rights and evidence are present.
+- The view-owner cannot own base tables, bypass RLS or receive DML. It must receive SELECT only and explicit policies on every base dependency.
+- `knowledge_documents` requires its own view-owner RLS policy even where chunk/document joins exist.
+- PostgreSQL `BOOL_AND` ignores NULL; every rights aggregation must use `BOOL_AND(COALESCE(flag, FALSE))` and reject empty lineage for source-derived rules.
+- No source text or license is preloaded. Phase 2 establishes governance mechanics only; it does not assert any edition is public domain or cleared for use.
+- No Python service, provider SDK, external embedding API, public AI route or external LLM transmission is allowed in Phase 2.
+- PostgreSQL test bootstrap is fixture-only and must never enter production migrations.
+- Phase 1 code is complete, but production internal timing calls remain disabled until deployment provisions the required key rings and shared atomic store.
 
 ## Session Context
 
-- The GitHub connector provides repository read/write, branches, PRs and Actions logs; it has no local terminal or deployment runtime.
-- Antigravity subagents are unavailable; follow the repository's sequential GSD fallback.
-- All internal keys are deployment secrets, never source files or repository variables with broad read scopes.
+- GitHub connector supports repository read/write, branches, PRs and Actions logs; no local terminal or deployment runtime is exposed.
+- Antigravity subagent invocation is unavailable; execute one GSD plan at a time and do not claim delegation.
+- Keep all secrets outside Git. Never claim migrations were applied to the user's real Supabase project; only GitHub CI database evidence is available.
