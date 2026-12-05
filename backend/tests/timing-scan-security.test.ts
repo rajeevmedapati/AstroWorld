@@ -9,6 +9,8 @@ import { createInternalTimingScanRouter } from '../src/routes/internalTimingScan
 import {
   createInternalServiceSignature,
   parseInternalServiceAuthConfig,
+  verifyInternalServiceRequest,
+  type InternalServiceAuthInput,
 } from '../src/services/internal/internalServiceAuth.ts';
 import { InMemoryAtomicReplayStore } from '../src/services/internal/atomicReplayStore.ts';
 import {
@@ -52,15 +54,20 @@ function makeApp(input: {
     chartId: CHART_ID,
     context,
   }));
+  const capturedAuthInputs: InternalServiceAuthInput[] = [];
   const app = express();
   app.use('/internal/v1/engine/timing-scan', createInternalTimingScanRouter({
     loadInternalAuthConfig: () => authConfig,
     loadCapabilityConfig: () => capabilityConfig,
     getReplayStore: () => store,
+    verifyServiceRequest: async (authInput) => {
+      capturedAuthInputs.push(authInput);
+      return verifyInternalServiceRequest(authInput);
+    },
     loadOwnedChartContext,
     nowEpochSeconds: () => NOW,
   }));
-  return { app, store, context, loadOwnedChartContext };
+  return { app, store, context, loadOwnedChartContext, capturedAuthInputs };
 }
 
 function makeRequest(input: {
@@ -113,7 +120,7 @@ describe('private timing scan endpoint security', () => {
       chartId: CHART_ID,
       context: computeCanonicalChart(TEST_BENCHMARK_PROFILE, new Date(TO)),
     }));
-    const { app } = makeApp({ loadOwnedChartContext: loader });
+    const { app, capturedAuthInputs } = makeApp({ loadOwnedChartContext: loader });
     const payload = makeRequest();
 
     const response = await request(app)
@@ -122,7 +129,21 @@ describe('private timing scan endpoint security', () => {
       .set(payload.headers)
       .send(payload.rawBody);
 
-    expect(response.status).toBe(200);
+    expect(capturedAuthInputs).toHaveLength(1);
+    expect(capturedAuthInputs[0].exactUrl).toBe('/internal/v1/engine/timing-scan');
+    expect(Buffer.compare(Buffer.from(capturedAuthInputs[0].rawBodyBytes), payload.rawBody)).toBe(0);
+    const receivedHeaders = capturedAuthInputs[0].headers;
+    const regenerated = createInternalServiceSignature({
+      method: capturedAuthInputs[0].method,
+      exactPath: capturedAuthInputs[0].exactUrl,
+      serviceId: receivedHeaders['x-service-id'] as 'astroworld-ai',
+      rawBodyBytes: capturedAuthInputs[0].rawBodyBytes,
+      config: authConfig,
+      nowEpochSeconds: Number(receivedHeaders['x-timestamp']),
+      nonce: receivedHeaders['x-nonce'] as string,
+    });
+    expect(regenerated['X-Signature']).toBe(payload.headers['X-Signature']);
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
     expect(response.body).toMatchObject({
       success: true,
       contractVersion: '1.0',
