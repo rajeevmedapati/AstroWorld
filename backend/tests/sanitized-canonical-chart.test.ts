@@ -143,6 +143,7 @@ describe('SanitizedCanonicalChart v1.0 allowlist and privacy boundary', () => {
       'schemaVersion',
       'strength',
       'transits',
+      'upgrahas',
       'vargas',
       'yogas',
     ].sort());
