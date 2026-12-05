@@ -504,6 +504,8 @@ DECLARE
   v_note TEXT;
   v_code TEXT;
   v_registry_definition JSONB;
+  v_code_definition JSONB;
+  v_limitation_definition JSONB;
 BEGIN
   SELECT * INTO rv FROM public.astrology_rule_versions WHERE id = p_rule_version_id;
   IF NOT FOUND THEN
@@ -536,22 +538,23 @@ BEGIN
      AND status='APPROVED';
 
   FOREACH v_code IN ARRAY rv.contradiction_codes LOOP
-    IF NOT EXISTS (
-      SELECT 1
-        FROM jsonb_array_elements(v_registry_definition->'codes') item
-       WHERE item->>'code'=v_code
-    ) THEN
+    SELECT item INTO v_code_definition
+      FROM jsonb_array_elements(v_registry_definition->'codes') item
+     WHERE item->>'code'=v_code;
+    IF NOT FOUND THEN
       RAISE EXCEPTION 'Contradiction code % is not in pinned registry',v_code USING ERRCODE = '23514';
     END IF;
+    PERFORM public.validate_rule_condition_ast(v_code_definition->'predicateSpec',rv.fact_registry_version,0);
+    PERFORM public.validate_rule_template(v_code_definition->>'statementTemplate',rv.template_registry_version);
   END LOOP;
   FOREACH v_code IN ARRAY rv.limitation_codes LOOP
-    IF NOT EXISTS (
-      SELECT 1
-        FROM jsonb_array_elements(v_registry_definition->'limitations') item
-       WHERE item->>'code'=v_code
-    ) THEN
+    SELECT item INTO v_limitation_definition
+      FROM jsonb_array_elements(v_registry_definition->'limitations') item
+     WHERE item->>'code'=v_code;
+    IF NOT FOUND THEN
       RAISE EXCEPTION 'Limitation code % is not in pinned registry',v_code USING ERRCODE = '23514';
     END IF;
+    PERFORM public.validate_rule_template(v_limitation_definition->>'message',rv.template_registry_version);
   END LOOP;
 
   SELECT count(*) INTO v_lineage_count
@@ -612,6 +615,7 @@ AS $$
 DECLARE
   rv RECORD;
   v_lineage JSONB;
+  v_citations JSONB;
   v_payload JSONB;
 BEGIN
   SELECT * INTO rv FROM public.astrology_rule_versions WHERE id=p_rule_version_id;
@@ -629,6 +633,21 @@ BEGIN
     '[]'::jsonb
   ) INTO v_lineage
   FROM public.rule_version_source_lineage
+  WHERE rule_version_id=p_rule_version_id;
+
+  SELECT COALESCE(
+    jsonb_agg(jsonb_build_object(
+      'edition_id',edition_id,
+      'chunk_id',chunk_id,
+      'chapter',chapter,
+      'verse_range',verse_range,
+      'page_range',page_range,
+      'fact_path_selectors',to_jsonb(fact_path_selectors),
+      'quote_excerpt',quote_excerpt
+    ) ORDER BY edition_id,chunk_id NULLS FIRST,id),
+    '[]'::jsonb
+  ) INTO v_citations
+  FROM public.evidence_citations
   WHERE rule_version_id=p_rule_version_id;
 
   v_payload := jsonb_build_object(
@@ -650,7 +669,8 @@ BEGIN
     'contradiction_notes',to_jsonb(rv.contradiction_notes),
     'contradiction_codes',to_jsonb(rv.contradiction_codes),
     'limitation_codes',to_jsonb(rv.limitation_codes),
-    'source_lineage',v_lineage
+    'source_lineage',v_lineage,
+    'evidence_citations',v_citations
   );
   RETURN encode(digest(convert_to(v_payload::text,'UTF8'),'sha256'),'hex');
 END;
@@ -887,6 +907,45 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.require_rule_version_draft_registration()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.status <> 'DRAFT'
+     OR NEW.content_hash_sha256 IS NOT NULL
+     OR NEW.originality_attestation_content_hash_sha256 IS NOT NULL
+     OR NEW.approved_by IS NOT NULL
+     OR NEW.approved_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Rule versions must be registered as unapproved DRAFT rows without caller-supplied hashes'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF NEW.origin_type='ORIGINAL_SYNTHESIS'
+     AND (
+       NULLIF(btrim(NEW.originality_attestation),'') IS NULL
+       OR NEW.originality_attested_by IS DISTINCT FROM NEW.created_by
+       OR NEW.originality_attested_at IS NULL
+     ) THEN
+    RAISE EXCEPTION 'ORIGINAL_SYNTHESIS requires a creator attestation at draft registration'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF NEW.origin_type='SOURCE_DERIVED'
+     AND (
+       NEW.originality_attestation IS NOT NULL
+       OR NEW.originality_attested_by IS NOT NULL
+       OR NEW.originality_attested_at IS NOT NULL
+       OR NEW.originality_attestation_content_hash_sha256 IS NOT NULL
+     ) THEN
+    RAISE EXCEPTION 'SOURCE_DERIVED versions cannot carry an originality bypass attestation'
+      USING ERRCODE = '23514';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.enforce_rule_version_transition()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -1016,6 +1075,10 @@ FOR EACH ROW EXECUTE FUNCTION public.validate_rule_approval_event();
 CREATE TRIGGER rule_approval_event_append_only
 BEFORE UPDATE OR DELETE ON public.rule_approval_events
 FOR EACH ROW EXECUTE FUNCTION public.reject_rule_event_mutation();
+
+CREATE TRIGGER rule_version_initial_state
+BEFORE INSERT ON public.astrology_rule_versions
+FOR EACH ROW EXECUTE FUNCTION public.require_rule_version_draft_registration();
 
 CREATE TRIGGER rule_version_transition_validate
 BEFORE UPDATE ON public.astrology_rule_versions
