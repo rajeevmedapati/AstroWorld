@@ -7,9 +7,9 @@ import { VIMSHOTTARI_DURATIONS, VIMSHOTTARI_SEQUENCE } from './constants.ts';
 import { getNakshatraAndPada } from './astronomy.ts';
 import { DashaPeriod, PlanetName, VimshottariDashaFacts } from './types.ts';
 
-const DAYS_PER_YEAR = 365.25;
+export const VIMSHOTTARI_DAYS_PER_YEAR = 365.25;
 const MS_PER_DAY = 86400000;
-const MS_PER_YEAR = DAYS_PER_YEAR * MS_PER_DAY;
+const MS_PER_YEAR = VIMSHOTTARI_DAYS_PER_YEAR * MS_PER_DAY;
 
 function validateDashaInputs(
   moonSiderealLon: number,

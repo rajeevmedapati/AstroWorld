@@ -40,9 +40,19 @@ function getParashariAspects(
       aspects.push({
         natalPlanet: np.name,
         type: 'PARASHARI',
+        aspectKind: 'CONJUNCTION',
+        houseDistance: distance,
         aspectDescription: `Conjunction (Yuti) with natal ${np.name} in ${np.sign}`,
       });
     } else if (transitAspectHouses.has(np.houseNumber)) {
+      const aspectKind =
+        transitPlanet === 'Mars' && distance === 4 ? 'MARS_4TH' as const
+          : transitPlanet === 'Mars' && distance === 8 ? 'MARS_8TH' as const
+            : transitPlanet === 'Jupiter' && distance === 5 ? 'JUPITER_5TH' as const
+              : transitPlanet === 'Jupiter' && distance === 9 ? 'JUPITER_9TH' as const
+                : transitPlanet === 'Saturn' && distance === 3 ? 'SATURN_3RD' as const
+                  : transitPlanet === 'Saturn' && distance === 10 ? 'SATURN_10TH' as const
+                    : 'PARASHARI_7TH' as const;
       const aspectLabel =
         transitPlanet === 'Mars' && (distance === 4 || distance === 8)
           ? `Special Mars ${distance}th House Drishti`
@@ -55,6 +65,8 @@ function getParashariAspects(
       aspects.push({
         natalPlanet: np.name,
         type: 'PARASHARI',
+        aspectKind,
+        houseDistance: distance,
         aspectDescription: `${aspectLabel} on natal ${np.name}`,
       });
     }
@@ -63,10 +75,10 @@ function getParashariAspects(
     const degDiff = Math.abs(transitLongitude - np.siderealLongitude);
     const circularDegDiff = Math.min(degDiff, 360 - degDiff);
     const westernConfigs = [
-      { name: 'Trine (120°)', angle: 120, orb: 5.0 },
-      { name: 'Square (90°)', angle: 90, orb: 4.5 },
-      { name: 'Sextile (60°)', angle: 60, orb: 4.0 },
-      { name: 'Opposition (180°)', angle: 180, orb: 5.0 },
+      { name: 'Trine (120°)', angle: 120, orb: 5.0, aspectKind: 'WESTERN_TRINE_120' as const },
+      { name: 'Square (90°)', angle: 90, orb: 4.5, aspectKind: 'WESTERN_SQUARE_90' as const },
+      { name: 'Sextile (60°)', angle: 60, orb: 4.0, aspectKind: 'WESTERN_SEXTILE_60' as const },
+      { name: 'Opposition (180°)', angle: 180, orb: 5.0, aspectKind: 'WESTERN_OPPOSITION_180' as const },
     ];
 
     for (const w of westernConfigs) {
@@ -75,6 +87,7 @@ function getParashariAspects(
         aspects.push({
           natalPlanet: np.name,
           type: 'WESTERN_OPTIONAL',
+          aspectKind: w.aspectKind,
           aspectDescription: `[Western Overlay] ${w.name} aspect (orb ${orb.toFixed(1)}°)`,
           orbDegrees: Math.round(orb * 10) / 10,
         });
