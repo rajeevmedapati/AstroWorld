@@ -41,11 +41,11 @@ updated: 2026-12-05
 
 **Plans:**
 - [x] Plan 1.1: Production dependency remediation and supply-chain gate (PR #4; full and production audits 0 vulnerabilities; standard CI and core certification passed)
-- [x] Plan 1.2: Server-authoritative chart input and validation (PR #6; strict request validation, 56 Vitest checks, standard CI and production certification passed)
+- [x] Plan 1.2: Server-authoritative chart input and validation (PR #6; strict request validation, 37 validation-route tests, standard CI and production certification passed)
 - [x] Plan 1.3: Remove unsafe birth-profile fingerprint export (PR #8; no callers; shared export removed; standard CI and production certification passed)
 - [x] Plan 1.4: Typed structural facts and expanded provenance (PR #10; D1/D9/D10, complete Shadbala, Bhava Bala, Chalit, Dosha and exact Dasha records; no calculation formula changes; all CI/certification gates passed)
-- [ ] Plan 1.5: SanitizedCanonicalChart v1.0 serializer, strict nested field allowlists, bounded Dasha, and RFC 8785 SHA-256 hash (`.gsd/phases/1/5-PLAN.md`)
-- [ ] Plan 1.6: HMAC service authentication, replay protection, one-time timing capabilities, and bounded timing scans
+- [x] Plan 1.5: SanitizedCanonicalChart v1.0 and RFC 8785 SHA-256 (PR #12; explicit nested allowlists, registered evidence selectors, bounded Dasha, source privacy tests, JCS vectors and hash invariance/change checks; standard CI and production certification passed)
+- [ ] Plan 1.6: HMAC service authentication, atomic replay protection, one-time timing capabilities and strict 1,825-day/120-sample scans (`.gsd/phases/1/6-PLAN.md`)
 
 ---
 
@@ -87,7 +87,7 @@ updated: 2026-12-05
 | Phase | Status | Plans | Complete |
 |---|---|---:|---:|
 | 0.2 Specification | ✅ | 1/1 | 1 |
-| 1 Engine / Privacy / Internal Tools | 🔄 Planning | 4/6 | 4 plans complete |
+| 1 Engine / Privacy / Internal Tools | 🔄 Planning | 5/6 | 5 plans complete |
 | 2 Database / Governance | ⬜ | 0 | — |
 | 3 Private AI / RAG | ⬜ | 0 | — |
 | 4 Gateway / Frontend | ⬜ | 0 | — |
