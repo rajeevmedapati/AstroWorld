@@ -4,6 +4,7 @@ plan: 1
 wave: 1
 depends_on: []
 files_modified:
+  - .gsd/phases/1/1-DEPENDENCY-AUDIT.md
   - package.json
   - backend/package.json
   - frontend/package.json
@@ -18,6 +19,7 @@ must_haves:
   artifacts:
     - "package-lock.json resolves to the corrected workspace dependency graph."
     - "Workspace manifests classify runtime and build-only dependencies accurately."
+    - "The full dependency advisory and remediation matrix is retained as a reviewable artifact."
   key_links:
     - "The lockfile and all workspace package manifests remain consistent under npm ci."
     - "The production certification workflow executes the same audit gate against the committed lockfile."
@@ -54,6 +56,7 @@ Load for context:
     `frontend/package.json`
     `package-lock.json`
     `.github/workflows/production-certification.yml`
+    `.gsd/phases/1/1-DEPENDENCY-AUDIT.md`
   </files>
   <action>
     Reproduce the baseline audit under Node.js 22 and the repository's lockfile. Capture complete `npm audit --json --omit=dev` output; inspect each advisory's affected range, patched range, direct/transitive dependency path, and whether the package is required at runtime or only to build the static frontend.
@@ -62,7 +65,7 @@ Load for context:
 
     Compare the root and workspace manifests with the lockfile. Vite, `@vitejs/plugin-react`, `@tailwindcss/vite`, and Tailwind are build-time tools in this workspace; confirm how the deployment packages and serves `frontend/dist` before moving any dependency between `dependencies` and `devDependencies`. Do not reclassify a package merely to make `npm audit --omit=dev` ignore it.
 
-    Record a minimal remediation matrix: advisory → affected package → dependency path → selected compatible fix → runtime/build classification → regression tests.
+    Create `.gsd/phases/1/1-DEPENDENCY-AUDIT.md` with the exact commands and outputs, advisory IDs, affected and patched ranges, dependency paths, the runtime/build classification rationale, chosen remediation, and regression tests. Keep credentials, environment values, and unrelated audit metadata out of the report. Update the matrix after remediation so the final state is auditable.
 
     AVOID: `npm audit fix --force`, broad `overrides`, suppressing GHSA IDs, or major upgrades without a demonstrated need. AVOID: editing `.github/workflows/production-certification.yml` to weaken or skip the audit gate.
     USE: the lowest compatible patched release or the smallest precise override where an upstream dependency has no compatible patched release; explain every override and add a regression check for its resolved version.
@@ -76,7 +79,7 @@ Load for context:
     `npm ls --all body-parser qs vite`
   </verify>
   <done>
-    Every baseline production advisory is mapped to an exact installed package path and a verified patched version or a justified runtime/build classification. The remediation matrix is documented in the task summary. No source or lockfile changes are made until the graph and fix choice are understood.
+    Every baseline advisory is mapped to an exact installed package path and a verified patched version or a justified runtime/build classification. `.gsd/phases/1/1-DEPENDENCY-AUDIT.md` contains the reproducible finding and remediation matrix. No package manifest or lockfile changes are made until the graph and fix choice are understood.
   </done>
 </task>
 
@@ -101,6 +104,7 @@ Load for context:
     Run separately and capture output for each command:
     `npm ci`
     `npm audit --omit=dev --audit-level=high`
+    `npm audit --audit-level=moderate`
     `npm --workspace=@astroworld/backend run build`
     `npm --workspace=@astroworld/frontend run lint`
     `npm --workspace=@astroworld/frontend run build`
@@ -108,7 +112,7 @@ Load for context:
     `npm --workspace=@astroworld/backend run test:phase10:calculation-truth`
   </verify>
   <done>
-    A fresh `npm ci` succeeds; the production audit reports no high or critical vulnerability; backend typecheck, frontend lint/build, and the existing Phase 9/Phase 10 suites pass. The lockfile and manifests are committed together, and the unchanged production-certification workflow succeeds on the PR.
+    A fresh `npm ci` succeeds; the production audit reports no high or critical vulnerability; the full dependency audit has no moderate-or-higher finding; backend typecheck, frontend lint/build, and the existing Phase 9/Phase 10 suites pass. The audit report, lockfile, and manifests are committed together, and the unchanged production-certification workflow succeeds on the PR.
   </done>
 </task>
 
@@ -118,6 +122,7 @@ Load for context:
 After both tasks, verify:
 - [ ] The exact previously reported `body-parser`, `qs`, and Vite advisory paths are corrected or formally shown to be outside the production runtime graph.
 - [ ] `npm audit --omit=dev --audit-level=high` exits 0 without ignored advisories.
+- [ ] `npm audit --audit-level=moderate` exits 0, or any unfixable advisory is explicitly documented with risk acceptance and does not affect production runtime.
 - [ ] `npm ci` succeeds from a clean checkout using the committed lockfile.
 - [ ] Backend build, frontend lint/build, Phase 9 security/precision suites, and Phase 10 calculation-truth suite pass.
 - [ ] No astronomical source, expected values, provider behavior, or calculation formulas changed as part of dependency remediation.
