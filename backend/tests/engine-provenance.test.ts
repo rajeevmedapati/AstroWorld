@@ -4,6 +4,7 @@ import {
   TEST_BENCHMARK_PROFILE,
   computeCanonicalChart,
   buildEvidencePool,
+  hasParashariFullAspect,
 } from '../../shared/index.ts';
 import type {
   EvidenceRuleReferenceCode,
@@ -51,7 +52,7 @@ describe('canonical structural facts and provenance', () => {
 
   it('records the exact Vimshottari year constant and nullable solar day/night fact', () => {
     expect(VIMSHOTTARI_DAYS_PER_YEAR).toBe(365.25);
-    expect(context.calculationManifest.dashaYearDays).toBe(VIMSHOTTARI_DAYS_PER_YEAR);
+    expect(context.calculationManifest?.dashaYearDays).toBe(VIMSHOTTARI_DAYS_PER_YEAR);
     expect(
       context.panchanga.isDayBirth === null ||
       typeof context.panchanga.isDayBirth === 'boolean',
