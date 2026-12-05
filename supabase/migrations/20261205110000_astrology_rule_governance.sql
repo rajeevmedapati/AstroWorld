@@ -691,6 +691,8 @@ RETURNS TABLE (
 )
 LANGUAGE SQL
 STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
 AS $$
   WITH lineage AS (
     SELECT se.*
@@ -1103,6 +1105,7 @@ GRANT EXECUTE ON FUNCTION public.validate_rule_template(TEXT,TEXT) TO service_ro
 GRANT EXECUTE ON FUNCTION public.validate_rule_version_for_submission(UUID) TO service_role, astroworld_table_owner;
 GRANT EXECUTE ON FUNCTION public.compute_rule_version_content_hash(UUID) TO service_role, astroworld_table_owner;
 GRANT EXECUTE ON FUNCTION public.get_rule_version_lineage_rights(UUID) TO service_role, astroworld_table_owner, astroworld_ai_view_owner;
+ALTER FUNCTION public.get_rule_version_lineage_rights(UUID) OWNER TO astroworld_table_owner;
 
 -- ---------------------------------------------------------------------------
 -- Ownership, privileges and RLS. Approved retrieval views are introduced by
@@ -1134,6 +1137,12 @@ GRANT SELECT, INSERT ON TABLE
   public.rule_approval_events
 TO service_role;
 GRANT SELECT ON TABLE public.rule_registry_versions TO service_role;
+GRANT SELECT ON TABLE
+  public.astrology_rules,
+  public.astrology_rule_versions,
+  public.rule_version_source_lineage,
+  public.evidence_citations
+TO astroworld_ai_view_owner;
 
 ALTER TABLE public.rule_registry_versions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rule_registry_versions FORCE ROW LEVEL SECURITY;
@@ -1148,11 +1157,98 @@ ALTER TABLE public.evidence_citations FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.rule_approval_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rule_approval_events FORCE ROW LEVEL SECURITY;
 
--- The approved views and reader grants are deliberately deferred to Plan 2.4.
+-- The non-login table owner is the fixed SECURITY DEFINER owner for the rights
+-- aggregate. FORCE RLS remains enabled; this explicit owner-only policy grants
+-- that role read access to the minimum three tables needed by the function.
+CREATE POLICY source_editions_table_owner_select
+ON public.source_editions
+FOR SELECT TO astroworld_table_owner
+USING (TRUE);
+
+CREATE POLICY rule_versions_table_owner_select
+ON public.astrology_rule_versions
+FOR SELECT TO astroworld_table_owner
+USING (TRUE);
+
+CREATE POLICY rule_lineage_table_owner_select
+ON public.rule_version_source_lineage
+FOR SELECT TO astroworld_table_owner
+USING (TRUE);
+
+CREATE POLICY citations_table_owner_select
+ON public.evidence_citations
+FOR SELECT TO astroworld_table_owner
+USING (TRUE);
+
+-- The view owner may read only approved registry definitions and currently
+-- eligible, active rule versions. The rights helper evaluates every edition
+-- with a non-empty BOOL_AND(COALESCE(...,FALSE)) conjunction.
 CREATE POLICY rule_registry_view_owner_select
 ON public.rule_registry_versions
 FOR SELECT TO astroworld_ai_view_owner
 USING (status='APPROVED');
+
+CREATE POLICY astrology_rules_view_owner_select
+ON public.astrology_rules
+FOR SELECT TO astroworld_ai_view_owner
+USING (is_active=TRUE AND active_version_id IS NOT NULL);
+
+CREATE POLICY astrology_rule_versions_view_owner_select
+ON public.astrology_rule_versions
+FOR SELECT TO astroworld_ai_view_owner
+USING (
+  status='APPROVED'
+  AND (
+    (
+      origin_type='SOURCE_DERIVED'
+      AND (SELECT r.has_lineage AND r.all_editions_valid
+                  AND r.allow_storage AND r.allow_extraction_transform
+                  AND r.allow_retrieval AND r.allow_commercial_use
+             FROM public.get_rule_version_lineage_rights(id) r)
+    )
+    OR
+    (
+      origin_type='ORIGINAL_SYNTHESIS'
+      AND (SELECT NOT r.has_lineage
+                  AND r.allow_external_llm_transmission
+             FROM public.get_rule_version_lineage_rights(id) r)
+    )
+  )
+);
+
+CREATE POLICY rule_version_lineage_view_owner_select
+ON public.rule_version_source_lineage
+FOR SELECT TO astroworld_ai_view_owner
+USING (
+  EXISTS (
+    SELECT 1 FROM public.astrology_rule_versions rv
+     WHERE rv.id=rule_version_source_lineage.rule_version_id
+       AND rv.status='APPROVED'
+  )
+  AND (SELECT r.all_editions_valid AND r.allow_retrieval AND r.allow_commercial_use
+         FROM public.get_rule_version_lineage_rights(rule_version_source_lineage.rule_version_id) r)
+);
+
+CREATE POLICY evidence_citations_view_owner_select
+ON public.evidence_citations
+FOR SELECT TO astroworld_ai_view_owner
+USING (
+  EXISTS (
+    SELECT 1 FROM public.astrology_rule_versions rv
+     WHERE rv.id=evidence_citations.rule_version_id
+       AND rv.status='APPROVED'
+  )
+  AND (SELECT r.all_editions_valid AND r.allow_retrieval AND r.allow_commercial_use
+         FROM public.get_rule_version_lineage_rights(evidence_citations.rule_version_id) r)
+  AND (
+    quote_excerpt IS NULL
+    OR COALESCE((
+      SELECT se.allow_verbatim_quote
+        FROM public.source_editions se
+       WHERE se.id=evidence_citations.edition_id
+    ),FALSE)
+  )
+);
 
 CREATE INDEX astrology_rules_active_code_idx
   ON public.astrology_rules (rule_code)
