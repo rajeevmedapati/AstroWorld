@@ -656,6 +656,43 @@ function mapPlanet(planet: PlanetPosition): SanitizedPlanetPosition {
   };
 }
 
+function mapVargas(context: AIInterpretationContext): SanitizedCanonicalChartV1['vargas'] {
+  const charts = {} as Record<VargaCode, SanitizedVargaChart>;
+  for (const metadata of VARGA_METADATA_LIST) {
+    const chart = context.vargas[metadata.code];
+    if (!chart) {
+      throw new SanitizedChartError(
+        'VARGA_SET_INCOMPLETE',
+        'AI v1.0 requires every divisional chart from the configured Shodashavarga set.',
+      );
+    }
+    charts[metadata.code] = {
+      code: chart.code,
+      name: chart.name,
+      sanskritName: chart.sanskritName,
+      divisionNumber: chart.divisionNumber,
+      ascendantSign: chart.ascendantSign,
+      ascendantSignIndex: chart.ascendantSignIndex,
+      planets: chart.planets.map((item) => ({
+        planet: item.planet,
+        sourceSign: item.sourceSign,
+        vargaSign: item.vargaSign,
+        vargaSignIndex: item.vargaSignIndex,
+        degreeInVargaSign: item.degreeInVargaSign,
+        houseNumber: item.houseNumber,
+        dignity: item.dignity,
+      })),
+      ...(chart.specialAmshaNames
+        ? { specialAmshaNames: { ...chart.specialAmshaNames } }
+        : {}),
+    };
+  }
+  return {
+    ...charts,
+    vargaConventions: { d60Method: D60_CONVENTION.name },
+  };
+}
+
 function mapDashaTimeline(input: AIInterpretationContext['dasha']): SanitizedDashaFacts {
   return buildDashaFacts(input, undefined);
 }
@@ -1159,37 +1196,7 @@ export function sanitizeChartForAI(
         formattedDegree: context.chalit.midheaven.formattedDegree,
       },
     },
-    vargas: Object.assign(
-      Object.fromEntries(
-        VARGA_METADATA_LIST.map((metadata) => {
-          const chart = context.vargas[metadata.code];
-          return [
-            metadata.code,
-            {
-              code: chart.code,
-              name: chart.name,
-              sanskritName: chart.sanskritName,
-              divisionNumber: chart.divisionNumber,
-              ascendantSign: chart.ascendantSign,
-              ascendantSignIndex: chart.ascendantSignIndex,
-              planets: chart.planets.map((item) => ({
-                planet: item.planet,
-                sourceSign: item.sourceSign,
-                vargaSign: item.vargaSign,
-                vargaSignIndex: item.vargaSignIndex,
-                degreeInVargaSign: item.degreeInVargaSign,
-                houseNumber: item.houseNumber,
-                dignity: item.dignity,
-              })),
-              ...(chart.specialAmshaNames
-                ? { specialAmshaNames: { ...chart.specialAmshaNames } }
-                : {}),
-            },
-          ];
-        }),
-      ),
-      { vargaConventions: { d60Method: D60_CONVENTION.name } },
-    ) as SanitizedCanonicalChartV1['vargas'],
+    vargas: mapVargas(context),
     panchanga: {
       tithi: {
         number: context.panchanga.tithi.number,
