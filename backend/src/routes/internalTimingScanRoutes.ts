@@ -184,6 +184,48 @@ function createTimingEvidence(
     }
   }
 
+  const houseResults = results.HOUSE_INGRESS_WINDOWS as
+    | Record<string, Array<{ planet: PlanetName; house: number; enterIso: string; exitIso: string | null; sign: string }>>
+    | undefined;
+  if (houseResults) {
+    for (const [planet, windows] of Object.entries(houseResults)) {
+      for (const window of windows) {
+        records.push({
+          evidenceId: 'EVID_TIMING_HOUSE_INGRESS_' + planet.toUpperCase() + '_' + window.house + '_' + window.enterIso.replace(/[^0-9]/g, ''),
+          category: 'TIMING',
+          ruleReferenceCode: 'TIMING_HOUSE_INGRESS_WINDOW',
+          factPath: 'transits.houseIngressWindows.' + planet + '.' + window.house,
+          valueType: 'COMPOSITE',
+          canonicalValue: [window.enterIso, window.exitIso ?? '', window.sign].join('|'),
+          factValue: window.enterIso + ' / ' + (window.exitIso ?? 'OPEN'),
+        });
+      }
+    }
+  }
+
+  const rankedWindows = results.RANK_DOMAIN_WINDOWS as
+    | Array<{ id: string; domain: string; precision: string; windowStartIso: string; windowEndIso: string; score: number; confluenceBasis: string }>
+    | undefined;
+  if (rankedWindows) {
+    for (const window of rankedWindows) {
+      records.push({
+        evidenceId: 'EVID_TIMING_DOMAIN_WINDOW_' + window.id.replace(/[^A-Za-z0-9_-]/g, '_'),
+        category: 'TIMING',
+        ruleReferenceCode: 'TIMING_DOMAIN_WINDOW',
+        factPath: 'timingSignals.rankedWindows.' + window.id,
+        valueType: 'COMPOSITE',
+        canonicalValue: [
+          window.domain,
+          window.windowStartIso,
+          window.windowEndIso,
+          String(window.score),
+          window.confluenceBasis,
+        ].join('|'),
+        factValue: window.windowStartIso + ' / ' + window.windowEndIso,
+      });
+    }
+  }
+
   const transitResult = results.SCAN_TRANSITS as
     | { fromIso: string; toIso: string; stepDays: number; sampleCount: number }
     | undefined;
@@ -364,7 +406,15 @@ function executeTimingOperations(
           from,
           to,
           provider,
-        );
+        ).map((window) => ({
+          id: window.id,
+          domain: window.domain,
+          precision: window.precision,
+          windowStartIso: window.windowStartIso,
+          windowEndIso: window.windowEndIso,
+          score: window.score,
+          confluenceBasis: window.confluenceBasis,
+        }));
         break;
       }
     }
