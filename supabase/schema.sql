@@ -154,9 +154,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
     public.user_bookmarks
 TO authenticated;
 
-GRANT SELECT ON TABLE
-    public.profiles
-TO anon;
+-- Anonymous profile reads are intentionally disabled. Authenticated users retain their own-row RLS policy.
+REVOKE SELECT ON TABLE public.profiles FROM anon;
 
 -- ==============================================================================
 -- DATABASE TRIGGERS & AUTOMATION
