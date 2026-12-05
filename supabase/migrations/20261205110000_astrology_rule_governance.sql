@@ -723,11 +723,14 @@ AS $$
     ar.all_editions_valid,
     ar.allow_storage AND ar.all_editions_valid,
     ar.allow_extraction_transform AND ar.all_editions_valid,
-    ar.allow_local_embedding AND ar.all_editions_valid,
-    ar.allow_external_embedding_transmission AND ar.all_editions_valid,
-    ar.allow_retrieval AND ar.all_editions_valid,
+    ar.allow_local_embedding AND ar.all_editions_valid
+      AND ar.allow_storage AND ar.allow_extraction_transform AND ar.allow_retrieval AND ar.allow_commercial_use,
+    ar.allow_external_embedding_transmission AND ar.all_editions_valid
+      AND ar.allow_storage AND ar.allow_extraction_transform AND ar.allow_retrieval AND ar.allow_commercial_use,
+    ar.allow_retrieval AND ar.all_editions_valid AND ar.allow_commercial_use,
     CASE
-      WHEN ar.has_lineage THEN ar.allow_external_llm_transmission AND ar.all_editions_valid AND ar.allow_commercial_use
+      WHEN ar.has_lineage THEN ar.allow_external_llm_transmission AND ar.all_editions_valid
+        AND ar.allow_storage AND ar.allow_extraction_transform AND ar.allow_retrieval AND ar.allow_commercial_use
       ELSE EXISTS (
         SELECT 1
           FROM public.astrology_rule_versions rv
