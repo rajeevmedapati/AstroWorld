@@ -42,18 +42,27 @@ export interface TimingScanCapabilityClaims {
 export class TimingCapabilityError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly details?: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = 'TimingCapabilityError';
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
 const KEY_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_V4_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CLAIM_KEYS = [
   'jti',
   'iss',
@@ -179,10 +188,10 @@ function validateClaimsShape(value: unknown, nowEpochSeconds: number): TimingSca
   const exp = value.exp;
 
   if (
-    typeof jti !== 'string' || !UUID_PATTERN.test(jti) ||
+    typeof jti !== 'string' || !UUID_V4_PATTERN.test(jti) ||
     typeof sub !== 'string' || !UUID_PATTERN.test(sub) ||
     typeof chartId !== 'string' || !UUID_PATTERN.test(chartId) ||
-    typeof requestId !== 'string' || !UUID_PATTERN.test(requestId)
+    typeof requestId !== 'string' || !UUID_V4_PATTERN.test(requestId)
   ) {
     throw new TimingCapabilityError(401, 'UNAUTHORIZED_SERVICE', 'Timing capability identifiers are invalid.');
   }
