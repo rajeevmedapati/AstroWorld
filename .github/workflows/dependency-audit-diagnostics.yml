@@ -120,6 +120,11 @@ jobs:
         with:
           node-version: 22
 
+      - name: Use patched npm Arborist for lockfile generation
+        run: |
+          npm install --global npm@11.6.0
+          npm --version
+
       - name: Rebuild lockfile from workspace manifests
         run: |
           rm package-lock.json
