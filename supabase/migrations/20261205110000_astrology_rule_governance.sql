@@ -385,10 +385,10 @@ BEGIN
         USING ERRCODE = '23514';
     END IF;
 
-    SELECT count(*), min(item::text)::jsonb
+    SELECT count(*), min(value::text)::jsonb
       INTO v_selector_count, v_selector_def
-      FROM jsonb_array_elements(v_definition->'selectors') AS item
-     WHERE v_selector ~ (item->>'pattern');
+      FROM jsonb_array_elements(v_definition->'selectors') AS item(value)
+     WHERE v_selector ~ (value->>'pattern');
     IF v_selector_count <> 1 THEN
       RAISE EXCEPTION 'Selector % is unknown or ambiguously registered', v_selector
         USING ERRCODE = '23514';
@@ -480,8 +480,8 @@ BEGIN
   LOOP
     v_variable := v_match[1];
     SELECT count(*) INTO v_count
-      FROM jsonb_array_elements(v_definition->'variables') item
-     WHERE v_variable ~ (item->>'pattern');
+      FROM jsonb_array_elements(v_definition->'variables') AS item(value)
+     WHERE v_variable ~ (value->>'pattern');
     IF v_count <> 1 THEN
       RAISE EXCEPTION 'Template variable {{%}} is not registered exactly once',v_variable
         USING ERRCODE = '23514';
@@ -538,9 +538,9 @@ BEGIN
      AND status='APPROVED';
 
   FOREACH v_code IN ARRAY rv.contradiction_codes LOOP
-    SELECT item INTO v_code_definition
-      FROM jsonb_array_elements(v_registry_definition->'codes') item
-     WHERE item->>'code'=v_code;
+    SELECT value INTO v_code_definition
+      FROM jsonb_array_elements(v_registry_definition->'codes') AS item(value)
+     WHERE value->>'code'=v_code;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Contradiction code % is not in pinned registry',v_code USING ERRCODE = '23514';
     END IF;
@@ -548,9 +548,9 @@ BEGIN
     PERFORM public.validate_rule_template(v_code_definition->>'statementTemplate',rv.template_registry_version);
   END LOOP;
   FOREACH v_code IN ARRAY rv.limitation_codes LOOP
-    SELECT item INTO v_limitation_definition
-      FROM jsonb_array_elements(v_registry_definition->'limitations') item
-     WHERE item->>'code'=v_code;
+    SELECT value INTO v_limitation_definition
+      FROM jsonb_array_elements(v_registry_definition->'limitations') AS item(value)
+     WHERE value->>'code'=v_code;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Limitation code % is not in pinned registry',v_code USING ERRCODE = '23514';
     END IF;
@@ -828,8 +828,8 @@ BEGIN
             WHERE registry_name='FACT_SELECTOR'
               AND registry_version=rv.fact_registry_version
               AND status='APPROVED')
-        ) item
-       WHERE selector ~ (item->>'pattern')
+        ) AS item(value)
+       WHERE selector ~ (value->>'pattern')
     ) THEN
       RAISE EXCEPTION 'Citation fact selector % is not registered',selector USING ERRCODE = '23514';
     END IF;
