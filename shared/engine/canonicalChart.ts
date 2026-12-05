@@ -498,6 +498,7 @@ export function computeCanonicalChart(
     ascendant,
     planets,
     houses,
+    chalit,
     vargas,
     panchanga,
     dasha,

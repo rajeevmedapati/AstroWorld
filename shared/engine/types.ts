@@ -551,13 +551,45 @@ export interface TransitFacts {
   };
 }
 
+export type EvidenceRuleReferenceCode =
+  | 'EPHEMERIS_PROVIDER_CONTRACT'
+  | 'ASCENDANT_POSITION'
+  | 'D1_PLANET_DIGNITY'
+  | 'VARGA_PLANET_PLACEMENT'
+  | 'DASHA_ACTIVE_HIERARCHY'
+  | 'DASHA_PERIOD_BOUNDARY'
+  | 'YOGA_STRUCTURAL_PRESENCE'
+  | 'ASHTAKAVARGA_SAV_TOTAL'
+  | 'GOCHARA_TRANSIT_POSITION'
+  | 'UNKNOWN_EVENT_DATE_LIMITATION'
+  | 'SOLAR_INGRESS_BOUNDARY'
+  | 'JAIMINI_ATMAKARAKA'
+  | 'SHADBALA_CLASSICAL_TOTAL'
+  | 'COMPLETE_SHADBALA_AVAILABILITY'
+  | 'BHAVA_BALA_TOTAL'
+  | 'CHALIT_PLANET_PLACEMENT'
+  | 'DOSHA_STRUCTURAL_STATUS';
+
+export type EvidenceValueType =
+  | 'NUMBER'
+  | 'BOOLEAN'
+  | 'STRING'
+  | 'ENUM'
+  | 'COMPOSITE'
+  | 'TIMESTAMP';
+
+export type EvidenceCanonicalValue = number | boolean | string;
+
 export interface EvidenceRecord {
   evidenceId: string;
-  category: 'ASTRONOMY' | 'DIGNITY' | 'VARGA' | 'DASHA' | 'YOGA' | 'TRANSIT' | 'ASHTAKAVARGA';
+  category: 'ASTRONOMY' | 'DIGNITY' | 'VARGA' | 'DASHA' | 'YOGA' | 'TRANSIT' | 'ASHTAKAVARGA' | 'STRENGTH' | 'CHALIT' | 'DOSHA';
   sourceSystem: string;
   ruleReference: string;
+  ruleReferenceCode: EvidenceRuleReferenceCode;
   factPath: string;
   factValue: string;
+  valueType: EvidenceValueType;
+  canonicalValue: EvidenceCanonicalValue;
   description: string;
 }
 
