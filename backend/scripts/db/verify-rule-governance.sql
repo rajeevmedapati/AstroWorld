@@ -33,8 +33,13 @@ BEGIN
      OR has_table_privilege('authenticated','public.astrology_rule_versions','SELECT') THEN
     RAISE EXCEPTION 'AI reader/anon/authenticated must not read rule-version base tables';
   END IF;
-  IF has_table_privilege('astroworld_ai_view_owner','public.astrology_rule_versions','SELECT') THEN
-    RAISE EXCEPTION 'Rule base tables stay restricted until Phase 2.4 approved views';
+  IF NOT has_table_privilege('astroworld_ai_view_owner','public.astrology_rule_versions','SELECT') THEN
+    RAISE EXCEPTION 'The non-login view owner requires SELECT to construct approved security-barrier views';
+  END IF;
+  IF has_table_privilege('astroworld_ai_view_owner','public.astrology_rule_versions','INSERT')
+     OR has_table_privilege('astroworld_ai_view_owner','public.astrology_rule_versions','UPDATE')
+     OR has_table_privilege('astroworld_ai_view_owner','public.astrology_rule_versions','DELETE') THEN
+    RAISE EXCEPTION 'The non-login view owner must remain SELECT-only';
   END IF;
 END
 $$;
@@ -488,10 +493,9 @@ END
 $$;
 
 -- Content, lineage and events are immutable after submission/creation.
+RESET ROLE;
 DO $$
 BEGIN
-RESET ROLE;
-
   BEGIN
     UPDATE public.astrology_rule_versions
        SET effect_template='Mutated after submission'
@@ -565,7 +569,7 @@ INSERT INTO public.astrology_rule_versions (
 ) VALUES (
  '71000000-0000-4000-8000-000000000010',
  '70000000-0000-4000-8000-000000000010',1,'1.0','1.0','1.0',
- 'NATAL_D1','PRIMARY','PARASHARI','ORIGINAL_SYNTHESIS',
+ 'NATAL_D1','PRIMARY','PARASHARI','SOURCE_DERIVED',
  '{"op":"LEAF","selector":"planet.saturn.house_number","operator":"EQ","value":7}'::jsonb,
  'Retired registry must not be used','60000000-0000-4000-8000-000000000001'
 );
@@ -585,5 +589,21 @@ BEGIN
   END;
 END
 $$;
+
+SET ROLE astroworld_ai_view_owner;
+DO $$
+DECLARE
+  visible_versions INTEGER;
+  visible_rules INTEGER;
+BEGIN
+  SELECT count(*) INTO visible_versions FROM public.astrology_rule_versions;
+  SELECT count(*) INTO visible_rules FROM public.astrology_rules;
+  IF visible_versions <> 0 OR visible_rules <> 0 THEN
+    RAISE EXCEPTION 'Retiring a pinned registry must hide existing approved rules immediately; versions %, rules %',
+      visible_versions,visible_rules;
+  END IF;
+END
+$$;
+RESET ROLE;
 
 SELECT 'Phase 2.3 rule registry, lineage, approval and citation assertions passed' AS result;
