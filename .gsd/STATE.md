@@ -9,24 +9,23 @@ updated: 2026-12-05
 **Milestone:** AstroWorld AI Integration
 **Phase:** 1 - Engine, Privacy & Internal Tool Hardening
 **Status:** planning
-**Plan:** 1.3 - Remove unsafe birth-profile fingerprint export
+**Plan:** 1.4 - Typed structural facts and evidence provenance
 
 ## Last Action
 
 - Completed Phase 0.2 and merged finalized architecture spec to protected main via PR #1.
-- Completed Plan 1.1 dependency remediation via PR #4 (`bd3fc604df0186a9ce2fe87508ae2364394b462d`): body-parser 1.20.9, qs 6.16.2, Vite 8.4.1, Vitest/@vitest-mocker 4.1.12, patched plugins; full and production dependency audits both 0 vulnerabilities.
-- Completed Plan 1.2 server compute request validation via PR #6 (`ac0bedd9a964cebd8dab53224c85b02053396cc2`): strict BirthProfile and RFC3339 evaluation timestamp parsing, no implicit demo fallback, stable 400 errors, generic calculation errors, explicit benchmark route preserved.
-- PR #6 standard CI passed: backend typecheck, frontend lint/build, Vitest (new validation suite included), classical truth/precision/security gates. Production certification passed: audit, frontend build, and core-engine/Phase 9 verification.
-- Confirmed `main.protected = true`; all application changes were merged through PRs.
-- Repository-wide TypeScript scan across 76 source files found `computeProfileFingerprint` only at its definition in `shared/engine/types.ts`; no frontend/backend/shared callers remain.
+- Completed Plan 1.1 dependency remediation via PR #4: patched production/test dependency graph, clean full and production audits, standard CI and production certification passed.
+- Completed Plan 1.2 server compute request validation via PR #6: strict BirthProfile and RFC3339 evaluation timestamp parsing, no implicit demo fallback, stable 400 errors, generic calculation errors, benchmark route preserved; standard CI and production certification passed.
+- Completed Plan 1.3 fingerprint removal via PR #8 (`bc3a618439cca671c31fab3cd042f557bbd69716`): removed unsafe deterministic name/DOB/time/location fingerprint; no internal callers existed; shared public export regression test added; standard CI and production certification passed.
+- Verified `main.protected = true`; all application changes remain PR-only.
+- Audited current engine: Dasha uses an internal 365.25-day constant; canonicalChart computes day/night classification locally; dignity already emits a typed retrograde modifier but PlanetPosition only exports prose; transit aspects contain free-text labels but no aspectKind/houseDistance; provenance lacks D10, strength, Bhava Bala, Chalit, Dosha and exact active Dasha boundary records.
 
 ## Next Steps
 
-1. Complete Plan 1.3: remove the unsafe profile fingerprint export and add a regression test for the shared public API surface.
-2. Complete Plan 1.4: add typed structural facts needed by the sanitizer and expand evidence provenance for D10, complete Shadbala, Bhava Bala, Chalit, Doshas, and exact Dasha boundaries.
-3. Complete Plan 1.5: implement field-allowlisted SanitizedCanonicalChart v1.0 plus RFC 8785 canonical hashing and data-minimization tests.
-4. Complete Plan 1.6: harden internal HMAC authentication, replay/nonce state, one-time timing capabilities, and bounded timing scans.
-5. Verify all Phase 1 must-haves and produce a phase summary before Phase 2 database governance.
+1. Complete Plan 1.4: expose typed structural fields and expand provenance using only existing calculation outputs.
+2. Complete Plan 1.5: implement strict field allowlists for SanitizedCanonicalChart v1.0, canonical RFC 8785 serialization and SHA-256 hash.
+3. Complete Plan 1.6: implement internal HMAC service authentication, shared nonce/replay store, one-time capabilities and bounded timing scans.
+4. Verify Phase 1 must-haves and produce the phase summary before Phase 2 database governance.
 
 ## Active Decisions
 
@@ -42,15 +41,14 @@ updated: 2026-12-05
 
 ## Blockers
 
-- None for Plan 1.3. Continue through feature branches and PRs; merge only after green required checks.
+- None for Plan 1.4. Continue through feature branches and PRs; merge only after green required checks.
 - GitHub Actions is the execution environment available through this connection; no local shell or deployment runtime is exposed.
 
 ## Concerns
 
-- `computeProfileFingerprint` is currently only an exported definition; Plan 1.3 removes it. No internal TypeScript caller was found in the full source scan.
 - `AIInterpretationContext` includes `birthProfile`, `ephemeris`, `pastCalibration`, and `specialPoints`; it must never be serialized wholesale to an AI service.
-- `buildEvidencePool` currently includes narrative `description` strings and only partial coverage; source-derived prose and incomplete fact lineage must not cross the AI boundary.
-- `provenance.ts` still lacks required D10, completeShadbala, Bhava Bala, Chalit, Dosha, and exact Dasha-boundary evidence; Plan 1.4 addresses the structural evidence contract.
+- `buildEvidencePool` currently includes legacy narrative `description` and `ruleReference` fields for the existing UI. The new `ruleReferenceCode`, `valueType`, and `canonicalValue` fields are the only structural evidence fields for the future AI serializer.
+- `provenance.ts` currently covers D1/D9 and only active MD/AD summaries; Plan 1.4 expands D10, complete Shadbala, Bhava Bala, Chalit, Doshas and exact current MD/AD/PD boundaries.
 - External transmission remains disabled until provider compliance and explicit user consent gates are implemented and reviewed.
 
 ## Session Context
