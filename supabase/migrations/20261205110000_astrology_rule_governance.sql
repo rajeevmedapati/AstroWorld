@@ -37,11 +37,17 @@ BEGIN
   IF NEW.registry_name IS DISTINCT FROM OLD.registry_name
      OR NEW.registry_version IS DISTINCT FROM OLD.registry_version
      OR NEW.definition_jsonb IS DISTINCT FROM OLD.definition_jsonb
-     OR NEW.content_hash_sha256 IS DISTINCT FROM OLD.content_hash_sha256
      OR NEW.created_at IS DISTINCT FROM OLD.created_at
      OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
     RAISE EXCEPTION 'Registry definition and identity are immutable'
       USING ERRCODE = '23514';
+  END IF;
+  IF NEW.content_hash_sha256 IS DISTINCT FROM OLD.content_hash_sha256 THEN
+    IF OLD.content_hash_sha256 <> repeat('0',64)
+       OR NEW.content_hash_sha256 <> encode(digest(convert_to(OLD.definition_jsonb::text,'UTF8'),'sha256'),'hex') THEN
+      RAISE EXCEPTION 'Registry content hash may be finalized once from its immutable definition only'
+        USING ERRCODE = '23514';
+    END IF;
   END IF;
 
   IF OLD.status = 'RETIRED' AND NEW.status <> 'RETIRED' THEN
@@ -653,6 +659,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.get_rule_version_lineage_rights(p_rule_version_id UUID)
 RETURNS TABLE (
   has_lineage BOOLEAN,
+  all_editions_valid BOOLEAN,
   allow_storage BOOLEAN,
   allow_extraction_transform BOOLEAN,
   allow_local_embedding BOOLEAN,
@@ -665,19 +672,56 @@ RETURNS TABLE (
 LANGUAGE SQL
 STABLE
 AS $$
+  WITH lineage AS (
+    SELECT se.*
+      FROM public.rule_version_source_lineage l
+      LEFT JOIN public.source_editions se ON se.id=l.edition_id
+     WHERE l.rule_version_id=p_rule_version_id
+  ),
+  aggregate_rights AS (
+    SELECT
+      count(*) > 0 AS has_lineage,
+      COALESCE(bool_and(
+        se.id IS NOT NULL
+        AND se.license_status IN ('LICENSED','PUBLIC_DOMAIN_VERIFIED')
+        AND NULLIF(btrim(se.license_evidence_ref),'') IS NOT NULL
+        AND (se.effective_from IS NULL OR se.effective_from<=CURRENT_DATE)
+        AND (se.expires_at IS NULL OR se.expires_at>CURRENT_DATE)
+      ),FALSE) AS all_editions_valid,
+      COALESCE(bool_and(COALESCE(se.allow_storage,FALSE)),FALSE) AS allow_storage,
+      COALESCE(bool_and(COALESCE(se.allow_extraction_transform,FALSE)),FALSE) AS allow_extraction_transform,
+      COALESCE(bool_and(COALESCE(se.allow_local_embedding,FALSE)),FALSE) AS allow_local_embedding,
+      COALESCE(bool_and(COALESCE(se.allow_external_embedding_transmission,FALSE)),FALSE) AS allow_external_embedding_transmission,
+      COALESCE(bool_and(COALESCE(se.allow_retrieval,FALSE)),FALSE) AS allow_retrieval,
+      COALESCE(bool_and(COALESCE(se.allow_external_llm_transmission,FALSE)),FALSE) AS allow_external_llm_transmission,
+      COALESCE(bool_and(COALESCE(se.allow_verbatim_quote,FALSE)),FALSE) AS allow_verbatim_quote,
+      COALESCE(bool_and(COALESCE(se.allow_commercial_use,FALSE)),FALSE) AS allow_commercial_use
+    FROM lineage se
+  )
   SELECT
-    count(*) > 0,
-    COALESCE(bool_and(COALESCE(se.allow_storage,FALSE)),FALSE),
-    COALESCE(bool_and(COALESCE(se.allow_extraction_transform,FALSE)),FALSE),
-    COALESCE(bool_and(COALESCE(se.allow_local_embedding,FALSE)),FALSE),
-    COALESCE(bool_and(COALESCE(se.allow_external_embedding_transmission,FALSE)),FALSE),
-    COALESCE(bool_and(COALESCE(se.allow_retrieval,FALSE)),FALSE),
-    COALESCE(bool_and(COALESCE(se.allow_external_llm_transmission,FALSE)),FALSE),
-    COALESCE(bool_and(COALESCE(se.allow_verbatim_quote,FALSE)),FALSE),
-    COALESCE(bool_and(COALESCE(se.allow_commercial_use,FALSE)),FALSE)
-  FROM public.rule_version_source_lineage l
-  LEFT JOIN public.source_editions se ON se.id=l.edition_id
-  WHERE l.rule_version_id=p_rule_version_id;
+    ar.has_lineage,
+    ar.all_editions_valid,
+    ar.allow_storage AND ar.all_editions_valid,
+    ar.allow_extraction_transform AND ar.all_editions_valid,
+    ar.allow_local_embedding AND ar.all_editions_valid,
+    ar.allow_external_embedding_transmission AND ar.all_editions_valid,
+    ar.allow_retrieval AND ar.all_editions_valid,
+    CASE
+      WHEN ar.has_lineage THEN ar.allow_external_llm_transmission AND ar.all_editions_valid AND ar.allow_commercial_use
+      ELSE EXISTS (
+        SELECT 1
+          FROM public.astrology_rule_versions rv
+         WHERE rv.id=p_rule_version_id
+           AND rv.origin_type='ORIGINAL_SYNTHESIS'
+           AND rv.status='APPROVED'
+           AND NULLIF(btrim(rv.originality_attestation),'') IS NOT NULL
+           AND rv.originality_attestation_content_hash_sha256=rv.content_hash_sha256
+           AND rv.approved_by IS DISTINCT FROM rv.created_by
+      )
+    END,
+    ar.allow_verbatim_quote AND ar.all_editions_valid,
+    ar.allow_commercial_use AND ar.all_editions_valid
+  FROM aggregate_rights ar;
 $$;
 
 -- ---------------------------------------------------------------------------
