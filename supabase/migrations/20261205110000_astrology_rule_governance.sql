@@ -452,17 +452,22 @@ BEGIN
      OR p_template LIKE '%{% %'
      OR position('{%' IN p_template) > 0
      OR position('{#' IN p_template) > 0
-     OR position('<script' IN lower(p_template)) > 0
+     OR p_template ~ '<[^>]+>'
      OR position('|' IN p_template) > 0
      OR position('[' IN p_template) > 0
      OR position(']' IN p_template) > 0
+     OR position(';' IN p_template) > 0
+     OR position('--' IN p_template) > 0
+     OR position('/*' IN p_template) > 0
+     OR position('*/' IN p_template) > 0
+     OR p_template ~* '[[:alpha:]_][[:alnum:]_]*[[:space:]]*\('
      OR p_template ~* '\b(eval|exec|format)\s*\(' THEN
     RAISE EXCEPTION 'Rule template contains forbidden executable syntax' USING ERRCODE = '23514';
   END IF;
 
   v_clean := regexp_replace(p_template, '\{\{[a-z][a-z0-9_.]{1,95}\}\}', '', 'g');
-  IF position('{{' IN v_clean) > 0 OR position('}}' IN v_clean) > 0 THEN
-    RAISE EXCEPTION 'Rule template contains a malformed placeholder' USING ERRCODE = '23514';
+  IF position('{' IN v_clean) > 0 OR position('}' IN v_clean) > 0 THEN
+    RAISE EXCEPTION 'Rule template contains a malformed placeholder delimiter' USING ERRCODE = '23514';
   END IF;
 
   SELECT definition_jsonb INTO v_definition
@@ -978,7 +983,8 @@ BEGIN
      OR NEW.contradiction_notes IS DISTINCT FROM OLD.contradiction_notes
      OR NEW.contradiction_codes IS DISTINCT FROM OLD.contradiction_codes
      OR NEW.limitation_codes IS DISTINCT FROM OLD.limitation_codes
-     OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
+     OR NEW.created_by IS DISTINCT FROM OLD.created_by
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
     RAISE EXCEPTION 'Rule version content is immutable; create a new version for every content change'
       USING ERRCODE = '23514';
   END IF;
@@ -1039,6 +1045,16 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.reject_astrology_rule_version_delete()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'Astrology rule versions are immutable and cannot be deleted'
+    USING ERRCODE = '42501';
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.enforce_astrology_rule_active_version()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -1088,6 +1104,10 @@ FOR EACH ROW EXECUTE FUNCTION public.require_rule_version_draft_registration();
 CREATE TRIGGER rule_version_transition_validate
 BEFORE UPDATE ON public.astrology_rule_versions
 FOR EACH ROW EXECUTE FUNCTION public.enforce_rule_version_transition();
+
+CREATE TRIGGER rule_version_no_delete
+BEFORE DELETE ON public.astrology_rule_versions
+FOR EACH ROW EXECUTE FUNCTION public.reject_astrology_rule_version_delete();
 
 CREATE TRIGGER astrology_rule_active_pointer_validate
 BEFORE INSERT OR UPDATE ON public.astrology_rules
