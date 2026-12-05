@@ -294,230 +294,6 @@ CREATE TABLE public.rule_approval_events (
 );
 
 -- ---------------------------------------------------------------------------
--- Seed helper registry entries are held entirely in immutable JSON snapshots.
--- ---------------------------------------------------------------------------
-INSERT INTO public.rule_registry_versions (
-  registry_name, registry_version, definition_jsonb, content_hash_sha256, status
-)
-VALUES
-(
-  'FACT_SELECTOR',
-  '1.0',
-  $json$
-  {
-    "version":"1.0",
-    "selectors":[
-      {"pattern":"^ascendant\\.(sign|nakshatra)$","valueType":"enum","operators":["EQ","NEQ","IN","NOT_IN"]},
-      {"pattern":"^planet\\.(sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu)\\.(house_number|nakshatra_number|pada)$","valueType":"integer","operators":["EQ","NEQ","GT","GTE","LT","LTE","IN","NOT_IN"]},
-      {"pattern":"^planet\\.(sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu)\\.(sign|dignity|nakshatra)$","valueType":"enum","operators":["EQ","NEQ","IN","NOT_IN"]},
-      {"pattern":"^planet\\.(sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu)\\.(retrograde|combust|meets_classical_minimum)$","valueType":"boolean","operators":["EQ"]},
-      {"pattern":"^planet\\.(sun|moon|mars|mercury|jupiter|venus|saturn)\\.(degree_in_sign|strength_ratio|total_virupas)$","valueType":"number","operators":["GT","GTE","LT","LTE"]},
-      {"pattern":"^house\\.(1[0-2]|[1-9])\\.lord$","valueType":"enum","operators":["EQ","NEQ","IN","NOT_IN"]},
-      {"pattern":"^house\\.(1[0-2]|[1-9])\\.(occupants|aspecting_planets)$","valueType":"enum_array","operators":["CONTAINS","NOT_CONTAINS","CONTAINS_ANY","IS_EMPTY","LEN_EQ","LEN_GTE"]},
-      {"pattern":"^varga\\.(D1|D2|D3|D4|D7|D9|D10|D12|D16|D20|D24|D27|D30|D40|D45|D60)\\.planet\\.(sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu)\\.(sign|dignity)$","valueType":"enum","operators":["EQ","NEQ","IN","NOT_IN"]},
-      {"pattern":"^varga\\.(D1|D2|D3|D4|D7|D9|D10|D12|D16|D20|D24|D27|D30|D40|D45|D60)\\.planet\\.(sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu)\\.house_number$","valueType":"integer","operators":["EQ","NEQ","GT","GTE","LT","LTE"]},
-      {"pattern":"^shadbala\\.(sun|moon|mars|mercury|jupiter|venus|saturn)\\.strength_ratio$","valueType":"number","operators":["GT","GTE","LT","LTE"]},
-      {"pattern":"^shadbala\\.(sun|moon|mars|mercury|jupiter|venus|saturn)\\.meets_classical_minimum$","valueType":"boolean","operators":["EQ"]},
-      {"pattern":"^bhava_bala\\.(1[0-2]|[1-9])\\.total_virupas$","valueType":"number","operators":["GT","GTE","LT","LTE"]},
-      {"pattern":"^dasha\\.current\\.mahadasha\\.lord$","valueType":"enum","operators":["EQ","NEQ","IN","NOT_IN"]},
-      {"pattern":"^dasha\\.current\\.antardasha\\.sub_lord$","valueType":"enum","operators":["EQ","NEQ","IN","NOT_IN"]},
-      {"pattern":"^dasha\\.current\\.pratyantardasha\\.pratyantar_lord$","valueType":"enum","operators":["EQ","NEQ","IN","NOT_IN"]},
-      {"pattern":"^ashtakavarga\\.(sav|bav\\.(sun|moon|mars|mercury|jupiter|venus|saturn))\\.sign_[a-z]+$","valueType":"integer","operators":["EQ","NEQ","GT","GTE","LT","LTE"]},
-      {"pattern":"^transit\\.(jupiter|saturn|rahu|ketu|sun|moon|mars|mercury|venus)\\.(natal_lagna_house|chandra_lagna_house|ashtakavarga_bindus)$","valueType":"integer","operators":["EQ","NEQ","GT","GTE","LT","LTE"]},
-      {"pattern":"^transit\\.sade_sati\\.active$","valueType":"boolean","operators":["EQ"]},
-      {"pattern":"^transit\\.sade_sati\\.phase$","valueType":"enum","operators":["EQ","NEQ","IN","NOT_IN"]},
-      {"pattern":"^yoga\\.[a-z0-9_]+\\.present$","valueType":"boolean","operators":["EQ"]},
-      {"pattern":"^dosha\\.[a-z0-9_]+\\.present$","valueType":"boolean","operators":["EQ"]},
-      {"pattern":"^jaimini\\.(atmakaraka|amatyakaraka|karakamsa_navamsha_sign)$","valueType":"enum","operators":["EQ","NEQ","IN","NOT_IN"]}
-    ]
-  }
-  $json$::jsonb,
-  repeat('0',64),
-  'APPROVED'
-),
-(
-  'TEMPLATE_VARIABLE',
-  '1.0',
-  $json$
-  {
-    "version":"1.0",
-    "variables":[
-      {"pattern":"^planet\\.(sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu)\\.house_number$","valueType":"integer"},
-      {"pattern":"^planet\\.(sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu)\\.(sign|dignity)$","valueType":"enum"},
-      {"pattern":"^dasha\\.current\\.mahadasha\\.lord$","valueType":"enum"},
-      {"pattern":"^dasha\\.current\\.antardasha\\.sub_lord$","valueType":"enum"},
-      {"pattern":"^matched\\.(primary_value|primary_evidence_id)$","valueType":"string"}
-    ]
-  }
-  $json$::jsonb,
-  repeat('0',64),
-  'APPROVED'
-),
-(
-  'CONTRADICTION_CODE',
-  '1.0',
-  $json$
-  {
-    "version":"1.0",
-    "codes":[
-      {"code":"CONTRA_SHADBALA_BELOW_MINIMUM","severity":"QUALIFYING","resolutionPolicy":"QUALIFICATION_ONLY","requiredEvidenceCategories":["STRENGTH"],"allowedMitigationCode":null,"predicateSpec":{"op":"LEAF","selector":"shadbala.sun.meets_classical_minimum","operator":"EQ","value":false},"statementTemplate":"A classical strength requirement is not met and qualifies this interpretation."},
-      {"code":"CONTRA_PLANET_COMBUST_OR_RETROGRADE","severity":"MATERIAL","resolutionPolicy":"NEVER_AUTO_RESOLVED","requiredEvidenceCategories":["DIGNITY"],"allowedMitigationCode":null,"predicateSpec":{"op":"LEAF","selector":"planet.sun.combust","operator":"EQ","value":true},"statementTemplate":"A dignity or motion condition materially qualifies the indicated planetary factor."},
-      {"code":"CONTRA_ADVERSE_GOCHARA_TRANSIT","severity":"MATERIAL","resolutionPolicy":"RESOLVED_ONLY_BY_REGISTERED_MITIGATOR","requiredEvidenceCategories":["TRANSIT"],"allowedMitigationCode":"REGISTERED_GOCHARA_MITIGATOR_REQUIRED","predicateSpec":{"op":"LEAF","selector":"transit.sade_sati.active","operator":"EQ","value":true},"statementTemplate":"A concurrent transit condition materially qualifies the timing interpretation."},
-      {"code":"CONTRA_DASHA_NATAL_DIVERGENCE","severity":"QUALIFYING","resolutionPolicy":"QUALIFICATION_ONLY","requiredEvidenceCategories":["DASHA","NATAL"],"allowedMitigationCode":null,"predicateSpec":{"op":"LEAF","selector":"dasha.current.mahadasha.lord","operator":"EQ","value":"Saturn"},"statementTemplate":"The timing indication must be qualified against natal structural evidence."}
-    ],
-    "limitations":[
-      {"code":"RULE_SKIPPED_REGISTRY_INCOMPATIBLE","message":"A rule uses an unknown or incompatible registry version and was skipped."},
-      {"code":"TEMPLATE_VARIABLE_UNAVAILABLE","message":"A registered template value is unavailable; the affected rule was suppressed."},
-      {"code":"SOURCE_TEXT_WITHHELD_BY_LICENSE","message":"Source-derived text was withheld because current usage rights do not permit transmission."},
-      {"code":"SHADBALA_PROVISIONAL_LIMITED","message":"Complete classical Shadbala evidence is unavailable; strength conclusions are limited."},
-      {"code":"TRANSIT_WINDOW_CLAMPED","message":"The requested transit horizon was reduced to the supported scan boundary."},
-      {"code":"TIMING_SCAN_DISABLED_EXACT_ONLY_BY_EPHEMERIS","message":"The configured ephemeris provider does not support the requested timing scan."}
-    ]
-  }
-  $json$::jsonb,
-  repeat('0',64),
-  'APPROVED'
-);
-
-UPDATE public.rule_registry_versions
-   SET content_hash_sha256 = encode(digest(convert_to(definition_jsonb::text, 'UTF8'), 'sha256'), 'hex');
-
--- ---------------------------------------------------------------------------
--- Rule identity/version tables.
--- ---------------------------------------------------------------------------
-CREATE TABLE public.astrology_rules (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  rule_code TEXT NOT NULL UNIQUE,
-  domain TEXT NOT NULL,
-  school TEXT NOT NULL,
-  title TEXT NOT NULL,
-  is_active BOOLEAN NOT NULL DEFAULT FALSE,
-  active_version_id UUID,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CONSTRAINT astrology_rules_code_format CHECK (rule_code ~ '^[A-Z][A-Z0-9_]{2,95}$'),
-  CONSTRAINT astrology_rules_domain_nonempty CHECK (btrim(domain) <> ''),
-  CONSTRAINT astrology_rules_school_check CHECK (school IN ('PARASHARI','JAIMINI','SHARED_CLASSICAL')),
-  CONSTRAINT astrology_rules_title_nonempty CHECK (btrim(title) <> ''),
-  CONSTRAINT astrology_rules_active_pointer_check CHECK (NOT is_active OR active_version_id IS NOT NULL)
-);
-
-CREATE TABLE public.astrology_rule_versions (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  rule_id UUID NOT NULL REFERENCES public.astrology_rules(id) ON DELETE RESTRICT,
-  version_number INTEGER NOT NULL,
-  fact_registry_version TEXT NOT NULL,
-  template_registry_version TEXT NOT NULL,
-  contradiction_registry_version TEXT NOT NULL,
-  analytical_pillar TEXT NOT NULL,
-  evidence_role TEXT NOT NULL,
-  rule_system TEXT NOT NULL,
-  origin_type TEXT NOT NULL,
-  originality_attestation TEXT,
-  originality_attested_by UUID REFERENCES auth.users(id) ON DELETE RESTRICT,
-  originality_attested_at TIMESTAMPTZ,
-  originality_attestation_content_hash_sha256 TEXT,
-  condition_spec JSONB NOT NULL,
-  effect_template TEXT NOT NULL,
-  qualification_conditions TEXT[] NOT NULL DEFAULT '{}',
-  contradiction_notes TEXT[] NOT NULL DEFAULT '{}',
-  contradiction_codes TEXT[] NOT NULL DEFAULT '{}',
-  limitation_codes TEXT[] NOT NULL DEFAULT '{}',
-  status TEXT NOT NULL DEFAULT 'DRAFT',
-  content_hash_sha256 TEXT,
-  created_by UUID NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
-  approved_by UUID REFERENCES auth.users(id) ON DELETE RESTRICT,
-  approved_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CONSTRAINT astrology_rule_version_number_positive CHECK (version_number > 0),
-  CONSTRAINT astrology_rule_fact_registry_format CHECK (fact_registry_version ~ '^[0-9]+\.[0-9]+$'),
-  CONSTRAINT astrology_rule_template_registry_format CHECK (template_registry_version ~ '^[0-9]+\.[0-9]+$'),
-  CONSTRAINT astrology_rule_contradiction_registry_format CHECK (contradiction_registry_version ~ '^[0-9]+\.[0-9]+$'),
-  CONSTRAINT astrology_rule_pillar_check CHECK (
-    analytical_pillar IN ('NATAL_D1','DIVISIONAL_VARGA','PLANETARY_STRENGTH','DASHA','TRANSIT','ASHTAKAVARGA','JAIMINI','PANCHANGA')
-  ),
-  CONSTRAINT astrology_rule_evidence_role_check CHECK (evidence_role IN ('PRIMARY','QUALIFYING','CONTEXTUAL')),
-  CONSTRAINT astrology_rule_system_check CHECK (rule_system IN ('PARASHARI','JAIMINI','SHARED_CLASSICAL')),
-  CONSTRAINT astrology_rule_origin_check CHECK (origin_type IN ('SOURCE_DERIVED','ORIGINAL_SYNTHESIS')),
-  CONSTRAINT astrology_rule_status_check CHECK (status IN ('DRAFT','IN_REVIEW','APPROVED','REJECTED','DEPRECATED')),
-  CONSTRAINT astrology_rule_effect_nonempty CHECK (btrim(effect_template) <> ''),
-  CONSTRAINT astrology_rule_hash_format CHECK (content_hash_sha256 IS NULL OR content_hash_sha256 ~ '^[0-9a-f]{64}$'),
-  CONSTRAINT astrology_rule_attestation_hash_format CHECK (
-    originality_attestation_content_hash_sha256 IS NULL
-    OR originality_attestation_content_hash_sha256 ~ '^[0-9a-f]{64}$'
-  ),
-  CONSTRAINT astrology_rule_approved_metadata_check CHECK (
-    (status NOT IN ('APPROVED','DEPRECATED'))
-    OR (approved_by IS NOT NULL AND approved_at IS NOT NULL AND content_hash_sha256 IS NOT NULL)
-  ),
-  CONSTRAINT astrology_rule_unique_version UNIQUE (rule_id, version_number),
-  CONSTRAINT astrology_rule_id_rule_unique UNIQUE (id, rule_id)
-);
-
-ALTER TABLE public.astrology_rules
-  ADD CONSTRAINT astrology_rules_active_version_same_rule_fk
-  FOREIGN KEY (active_version_id, id)
-  REFERENCES public.astrology_rule_versions(id, rule_id)
-  DEFERRABLE INITIALLY DEFERRED;
-
-CREATE TABLE public.rule_version_source_lineage (
-  rule_version_id UUID NOT NULL REFERENCES public.astrology_rule_versions(id) ON DELETE RESTRICT,
-  edition_id UUID NOT NULL REFERENCES public.source_editions(id) ON DELETE RESTRICT,
-  source_role TEXT NOT NULL DEFAULT 'PRIMARY',
-  chapter TEXT,
-  verse_ref TEXT,
-  page_range TEXT,
-  source_location_note TEXT,
-  created_by UUID NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  PRIMARY KEY (rule_version_id, edition_id),
-  CONSTRAINT rule_lineage_source_role_check CHECK (source_role IN ('PRIMARY','QUALIFYING','CONTRADICTION'))
-);
-
-ALTER TABLE public.knowledge_chunks
-  ADD CONSTRAINT knowledge_chunks_id_edition_unique UNIQUE (id, edition_id);
-
-CREATE TABLE public.evidence_citations (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  rule_version_id UUID NOT NULL,
-  edition_id UUID NOT NULL,
-  chunk_id UUID,
-  chapter TEXT,
-  verse_range TEXT,
-  page_range TEXT,
-  fact_path_selectors TEXT[] NOT NULL DEFAULT '{}',
-  quote_excerpt TEXT,
-  created_by UUID NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CONSTRAINT evidence_citation_rule_lineage_fk
-    FOREIGN KEY (rule_version_id, edition_id)
-    REFERENCES public.rule_version_source_lineage(rule_version_id, edition_id)
-    ON DELETE RESTRICT,
-  CONSTRAINT evidence_citation_chunk_edition_fk
-    FOREIGN KEY (chunk_id, edition_id)
-    REFERENCES public.knowledge_chunks(id, edition_id)
-    ON DELETE RESTRICT,
-  CONSTRAINT evidence_citation_selectors_nonempty CHECK (
-    array_position(fact_path_selectors, NULL) IS NULL
-  )
-);
-
-CREATE TABLE public.rule_approval_events (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  rule_version_id UUID NOT NULL REFERENCES public.astrology_rule_versions(id) ON DELETE RESTRICT,
-  event_type TEXT NOT NULL,
-  from_status TEXT NOT NULL,
-  to_status TEXT NOT NULL,
-  reviewer_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
-  rationale TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT transaction_timestamp(),
-  CONSTRAINT rule_approval_event_type_check CHECK (event_type IN ('SUBMITTED','APPROVED','REJECTED','DEPRECATED')),
-  CONSTRAINT rule_approval_event_from_check CHECK (from_status IN ('DRAFT','IN_REVIEW','APPROVED','REJECTED','DEPRECATED')),
-  CONSTRAINT rule_approval_event_to_check CHECK (to_status IN ('DRAFT','IN_REVIEW','APPROVED','REJECTED','DEPRECATED')),
-  CONSTRAINT rule_approval_event_rationale_nonempty CHECK (btrim(rationale) <> '')
-);
-
 -- ---------------------------------------------------------------------------
 -- Registry lookup and validation helpers.
 -- ---------------------------------------------------------------------------
@@ -671,7 +447,7 @@ BEGIN
      OR position('{%' IN p_template) > 0
      OR position('{#' IN p_template) > 0
      OR position('<script' IN lower(p_template)) > 0
-     OR position('| ' IN p_template) > 0
+     OR position('|' IN p_template) > 0
      OR position('[' IN p_template) > 0
      OR position(']' IN p_template) > 0
      OR p_template ~* '\b(eval|exec|format)\s*\(' THEN
@@ -721,6 +497,7 @@ DECLARE
   v_conflict_count INTEGER;
   v_note TEXT;
   v_code TEXT;
+  v_registry_definition JSONB;
 BEGIN
   SELECT * INTO rv FROM public.astrology_rule_versions WHERE id = p_rule_version_id;
   IF NOT FOUND THEN
@@ -746,7 +523,7 @@ BEGIN
     PERFORM public.validate_rule_template(v_note,rv.template_registry_version);
   END LOOP;
 
-  SELECT definition_jsonb INTO rv
+  SELECT definition_jsonb INTO v_registry_definition
     FROM public.rule_registry_versions
    WHERE registry_name='CONTRADICTION_CODE'
      AND registry_version=rv.contradiction_registry_version
@@ -755,7 +532,7 @@ BEGIN
   FOREACH v_code IN ARRAY rv.contradiction_codes LOOP
     IF NOT EXISTS (
       SELECT 1
-        FROM jsonb_array_elements(rv.definition_jsonb->'codes') item
+        FROM jsonb_array_elements(v_registry_definition->'codes') item
        WHERE item->>'code'=v_code
     ) THEN
       RAISE EXCEPTION 'Contradiction code % is not in pinned registry',v_code USING ERRCODE = '23514';
@@ -764,7 +541,7 @@ BEGIN
   FOREACH v_code IN ARRAY rv.limitation_codes LOOP
     IF NOT EXISTS (
       SELECT 1
-        FROM jsonb_array_elements(rv.definition_jsonb->'limitations') item
+        FROM jsonb_array_elements(v_registry_definition->'limitations') item
        WHERE item->>'code'=v_code
     ) THEN
       RAISE EXCEPTION 'Limitation code % is not in pinned registry',v_code USING ERRCODE = '23514';
@@ -787,6 +564,10 @@ BEGIN
        OR rv.originality_attested_by IS DISTINCT FROM rv.created_by
        OR rv.originality_attested_at IS NULL THEN
       RAISE EXCEPTION 'ORIGINAL_SYNTHESIS requires creator originality attestation' USING ERRCODE = '23514';
+    END IF;
+    IF rv.status='IN_REVIEW'
+       AND rv.originality_attestation_content_hash_sha256 IS DISTINCT FROM rv.content_hash_sha256 THEN
+      RAISE EXCEPTION 'Originality attestation is not bound to the submitted immutable content hash' USING ERRCODE = '23514';
     END IF;
   ELSE
     SELECT count(*) INTO v_bad_edition_count
@@ -867,6 +648,36 @@ BEGIN
   );
   RETURN encode(digest(convert_to(v_payload::text,'UTF8'),'sha256'),'hex');
 END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_rule_version_lineage_rights(p_rule_version_id UUID)
+RETURNS TABLE (
+  has_lineage BOOLEAN,
+  allow_storage BOOLEAN,
+  allow_extraction_transform BOOLEAN,
+  allow_local_embedding BOOLEAN,
+  allow_external_embedding_transmission BOOLEAN,
+  allow_retrieval BOOLEAN,
+  allow_external_llm_transmission BOOLEAN,
+  allow_verbatim_quote BOOLEAN,
+  allow_commercial_use BOOLEAN
+)
+LANGUAGE SQL
+STABLE
+AS $$
+  SELECT
+    count(*) > 0,
+    COALESCE(bool_and(COALESCE(se.allow_storage,FALSE)),FALSE),
+    COALESCE(bool_and(COALESCE(se.allow_extraction_transform,FALSE)),FALSE),
+    COALESCE(bool_and(COALESCE(se.allow_local_embedding,FALSE)),FALSE),
+    COALESCE(bool_and(COALESCE(se.allow_external_embedding_transmission,FALSE)),FALSE),
+    COALESCE(bool_and(COALESCE(se.allow_retrieval,FALSE)),FALSE),
+    COALESCE(bool_and(COALESCE(se.allow_external_llm_transmission,FALSE)),FALSE),
+    COALESCE(bool_and(COALESCE(se.allow_verbatim_quote,FALSE)),FALSE),
+    COALESCE(bool_and(COALESCE(se.allow_commercial_use,FALSE)),FALSE)
+  FROM public.rule_version_source_lineage l
+  LEFT JOIN public.source_editions se ON se.id=l.edition_id
+  WHERE l.rule_version_id=p_rule_version_id;
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -1169,6 +980,19 @@ FOR EACH ROW EXECUTE FUNCTION public.enforce_rule_version_transition();
 CREATE TRIGGER astrology_rule_active_pointer_validate
 BEFORE INSERT OR UPDATE ON public.astrology_rules
 FOR EACH ROW EXECUTE FUNCTION public.enforce_astrology_rule_active_version();
+
+REVOKE ALL ON FUNCTION public.rule_registry_definition(TEXT,TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.validate_rule_condition_ast(JSONB,TEXT,INTEGER) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.validate_rule_template(TEXT,TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.validate_rule_version_for_submission(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.compute_rule_version_content_hash(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.get_rule_version_lineage_rights(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.rule_registry_definition(TEXT,TEXT) TO service_role, astroworld_table_owner;
+GRANT EXECUTE ON FUNCTION public.validate_rule_condition_ast(JSONB,TEXT,INTEGER) TO service_role, astroworld_table_owner;
+GRANT EXECUTE ON FUNCTION public.validate_rule_template(TEXT,TEXT) TO service_role, astroworld_table_owner;
+GRANT EXECUTE ON FUNCTION public.validate_rule_version_for_submission(UUID) TO service_role, astroworld_table_owner;
+GRANT EXECUTE ON FUNCTION public.compute_rule_version_content_hash(UUID) TO service_role, astroworld_table_owner;
+GRANT EXECUTE ON FUNCTION public.get_rule_version_lineage_rights(UUID) TO service_role, astroworld_table_owner, astroworld_ai_view_owner;
 
 -- ---------------------------------------------------------------------------
 -- Ownership, privileges and RLS. Approved retrieval views are introduced by
