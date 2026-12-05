@@ -275,6 +275,15 @@ INSERT INTO public.rule_version_source_lineage (
  '20000000-0000-4000-8000-000000000001','PRIMARY',
  '60000000-0000-4000-8000-000000000001'
 );
+INSERT INTO public.evidence_citations (
+ rule_version_id,edition_id,chapter,verse_range,fact_path_selectors,created_by
+) VALUES (
+ '71000000-0000-4000-8000-000000000007',
+ '20000000-0000-4000-8000-000000000001',
+ 'TEST','SELF-APPROVAL',
+ ARRAY['planet.saturn.house_number'],
+ '60000000-0000-4000-8000-000000000001'
+);
 BEGIN;
 INSERT INTO public.rule_approval_events (
  rule_version_id,event_type,from_status,to_status,reviewer_id,rationale
