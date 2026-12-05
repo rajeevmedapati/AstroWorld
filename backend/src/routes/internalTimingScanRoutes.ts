@@ -12,20 +12,20 @@ import {
   scanTransits,
   TimingScanValidationError,
 } from '../../../../shared/engine/timingScan.ts';
-import { supabase, isSupabaseConfigured } from '../supabaseService.ts';
+import { supabase, isSupabaseConfigured } from '../services/supabaseService.ts';
 import { parseAstrologyComputeRequest } from '../../validation/astrologyComputeRequest.ts';
-import { computeCanonicalChartWithConfiguredEphemeris, getInitializedConfiguredEphemerisProvider } from '../ephemeris/providerRuntime.ts';
+import { computeCanonicalChartWithConfiguredEphemeris, getInitializedConfiguredEphemerisProvider } from '../services/ephemeris/providerRuntime.ts';
 import {
   getAtomicReplayStore,
   SharedReplayStoreUnavailableError,
   type AtomicReplayStore,
-} from './atomicReplayStore.ts';
+} from '../services/internal/atomicReplayStore.ts';
 import {
   internalServiceAuthStatus,
   loadInternalServiceAuthConfig,
   verifyInternalServiceRequest,
   type InternalServiceAuthConfig,
-} from './internalServiceAuth.ts';
+} from '../services/internal/internalServiceAuth.ts';
 import {
   consumeTimingCapabilityOnce,
   loadCapabilitySigningConfig,
@@ -33,11 +33,11 @@ import {
   TimingCapabilityError,
   type CapabilitySigningConfig,
   type TimingScanCapabilityClaims,
-} from './timingScanCapability.ts';
+} from '../services/internal/timingScanCapability.ts';
 import {
   parseTimingScanRequest,
   type ParsedTimingScanRequest,
-} from './timingScanRequest.ts';
+} from '../services/internal/timingScanRequest.ts';
 
 export interface OwnedTimingChartContext {
   chartId: string;
@@ -95,15 +95,6 @@ function responseFailure(
     retryable,
     ...(details ? { details } : {}),
   });
-}
-
-function mapCapabilityError(error: TimingCapabilityError): TimingScanRouteError {
-  return new TimingScanRouteError(
-    error.status,
-    error.code,
-    error.message,
-    error.details,
-  );
 }
 
 function mapAuthError(error: unknown): TimingScanRouteError {
@@ -417,6 +408,14 @@ export function createInternalTimingScanRouter(
     async (req: Request, res: Response) => {
       let requestId: string | undefined;
       try {
+        if (req.headers.origin) {
+          return responseFailure(
+            res,
+            403,
+            'FORBIDDEN_OPERATION',
+            'Browser-origin requests are not accepted on internal service endpoints.',
+          );
+        }
         if (!Buffer.isBuffer(req.body)) {
           return responseFailure(res, 400, 'VALIDATION_ERROR', 'A raw JSON request body is required.');
         }
