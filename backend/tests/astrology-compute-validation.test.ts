@@ -20,6 +20,7 @@ vi.mock('../src/services/ephemeris/providerRuntime.ts', () => ({
 }));
 
 import { astrologyRouter } from '../src/routes/astrologyRoutes.ts';
+import { parseAstrologyComputeRequest } from '../src/validation/astrologyComputeRequest.ts';
 
 const app = express();
 app.use(express.json());
@@ -42,6 +43,20 @@ const validProfile = {
 const validEvaluationDate = '2026-12-05T12:34:56.789+05:30';
 const expectedEvaluationIso = '2026-12-05T07:04:56.789Z';
 
+describe('parseAstrologyComputeRequest', () => {
+  it.each([null, 'not-an-object', 42])('rejects non-object parser input (%s)', (value) => {
+    const result = parseAstrologyComputeRequest(value);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues).toContainEqual({
+        path: 'body',
+        code: 'INVALID_OBJECT',
+      });
+    }
+  });
+});
+
 describe('POST /api/astrology/compute validation boundary', () => {
   beforeEach(() => {
     computeChartMock.mockReset();
@@ -63,9 +78,7 @@ describe('POST /api/astrology/compute validation boundary', () => {
   });
 
   it.each([
-    ['null body', null],
     ['array body', []],
-    ['string body', 'not-an-object'],
     ['null profile', { profile: null }],
     ['array profile', { profile: [] }],
     ['unknown root field', { profile: validProfile, userId: 'attacker-id' }],
