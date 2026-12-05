@@ -113,3 +113,12 @@ jobs:
           PGPASSWORD: postgres
           PGDATABASE: astroworld_test
         run: psql -v ON_ERROR_STOP=1 -f backend/scripts/db/verify-rule-governance.sql
+
+      - name: Verify approved read views and rights revocation
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: astroworld_test
+        run: psql -v ON_ERROR_STOP=1 -f backend/scripts/db/verify-approved-read-views.sql
