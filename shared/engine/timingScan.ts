@@ -21,9 +21,27 @@ import {
   ZodiacSign,
 } from './types.ts';
 
-const MS_PER_DAY = 86400000;
-const MAX_SCAN_DAYS = 365 * 5; // 5 years hard cap
-const MAX_SAMPLES = 120;
+export const TIMING_SCAN_MS_PER_DAY = 86400000;
+export const MAX_TIMING_SCAN_DAYS = 1825;
+export const MAX_TIMING_SCAN_SAMPLES = 120;
+export const MIN_TIMING_SCAN_STEP_DAYS = 1;
+export const MAX_TIMING_SCAN_STEP_DAYS = 90;
+
+export class TimingScanValidationError extends Error {
+  readonly code: 'SCAN_HORIZON_EXCEEDED' | 'EXCESSIVE_SAMPLING_REQUESTED' | 'VALIDATION_ERROR';
+  readonly details?: Record<string, number>;
+
+  constructor(
+    code: TimingScanValidationError['code'],
+    message: string,
+    details?: Record<string, number>,
+  ) {
+    super(message);
+    this.name = 'TimingScanValidationError';
+    this.code = code;
+    this.details = details;
+  }
+}
 
 export type TimingDomain =
   | 'marriage'
@@ -103,19 +121,54 @@ export interface RankedTimingWindow {
   summary: string;
 }
 
-function clampDateRange(fromUtc: Date, toUtc: Date): { from: Date; to: Date } {
+function validateDateRange(fromUtc: Date, toUtc: Date): { from: Date; to: Date } {
   if (!(fromUtc instanceof Date) || Number.isNaN(fromUtc.getTime())) {
-    throw new Error('scanTransits requires a valid fromUtc Date.');
+    throw new TimingScanValidationError('VALIDATION_ERROR', 'fromUtc must be a valid Date.');
   }
   if (!(toUtc instanceof Date) || Number.isNaN(toUtc.getTime())) {
-    throw new Error('scanTransits requires a valid toUtc Date.');
+    throw new TimingScanValidationError('VALIDATION_ERROR', 'toUtc must be a valid Date.');
   }
-  if (toUtc.getTime() <= fromUtc.getTime()) {
-    throw new Error('toUtc must be strictly after fromUtc.');
+  const horizonMilliseconds = toUtc.getTime() - fromUtc.getTime();
+  if (horizonMilliseconds <= 0) {
+    throw new TimingScanValidationError('VALIDATION_ERROR', 'toUtc must be strictly after fromUtc.');
   }
-  const maxTo = new Date(fromUtc.getTime() + MAX_SCAN_DAYS * MS_PER_DAY);
-  const to = toUtc.getTime() > maxTo.getTime() ? maxTo : toUtc;
-  return { from: fromUtc, to };
+  const horizonDays = horizonMilliseconds / TIMING_SCAN_MS_PER_DAY;
+  if (horizonDays > MAX_TIMING_SCAN_DAYS) {
+    throw new TimingScanValidationError(
+      'SCAN_HORIZON_EXCEEDED',
+      'Timing scan horizon exceeds 1,825 days.',
+    );
+  }
+  return { from: fromUtc, to: toUtc };
+}
+
+export function calculateTimingScanSampleBudget(
+  fromUtc: Date,
+  toUtc: Date,
+  stepDays: number,
+): { horizonDays: number; expectedSamples: number; minStepDays: number } {
+  const { from, to } = validateDateRange(fromUtc, toUtc);
+  if (
+    !Number.isInteger(stepDays) ||
+    stepDays < MIN_TIMING_SCAN_STEP_DAYS ||
+    stepDays > MAX_TIMING_SCAN_STEP_DAYS
+  ) {
+    throw new TimingScanValidationError(
+      'VALIDATION_ERROR',
+      'stepDays must be an integer from 1 through 90.',
+    );
+  }
+  const horizonDays = (to.getTime() - from.getTime()) / TIMING_SCAN_MS_PER_DAY;
+  const expectedSamples = Math.floor(horizonDays / stepDays) + 1;
+  const minStepDays = Math.floor(horizonDays / MAX_TIMING_SCAN_SAMPLES) + 1;
+  if (expectedSamples > MAX_TIMING_SCAN_SAMPLES) {
+    throw new TimingScanValidationError(
+      'EXCESSIVE_SAMPLING_REQUESTED',
+      'Transit scan would exceed the 120-sample limit.',
+      { minStepDays, expectedSamples },
+    );
+  }
+  return { horizonDays, expectedSamples, minStepDays };
 }
 
 function natalHouseFromSign(signIndex: number, natalLagnaSignIndex: number): number {
@@ -146,8 +199,9 @@ export function scanTransits(
   stepDays: number = 30,
   ephemerisProvider: SiderealEphemerisProvider = astronomyEngineEphemerisProvider,
 ): TransitScanResult {
-  const { from, to } = clampDateRange(fromUtc, toUtc);
-  const step = Math.max(1, Math.min(90, Math.floor(stepDays || 30)));
+  const { from, to } = validateDateRange(fromUtc, toUtc);
+  const { expectedSamples } = calculateTimingScanSampleBudget(from, to, stepDays);
+  const step = stepDays;
   const natalMoon = natalPlanets.find((p) => p.name === 'Moon');
   if (!natalMoon) {
     throw new Error('scanTransits requires natal Moon.');
@@ -157,7 +211,7 @@ export function scanTransits(
   let cursor = from.getTime();
   const endMs = to.getTime();
 
-  while (cursor <= endMs && samples.length < MAX_SAMPLES) {
+  while (cursor <= endMs) {
     const date = new Date(cursor);
     const raw = ephemerisProvider.getPlanetaryPositions(date);
     const planets = raw.map((tp) => {
@@ -183,7 +237,11 @@ export function scanTransits(
       sadeSati: { active: sade.active, phase: sade.phase },
     });
 
-    cursor += step * MS_PER_DAY;
+    cursor += step * TIMING_SCAN_MS_PER_DAY;
+  }
+
+  if (samples.length !== expectedSamples) {
+    throw new Error('Timing scan sample count did not match the validated sample budget.');
   }
 
   return {
@@ -206,11 +264,11 @@ export function findPlanetSignIngresses(
   natalLagnaSignIndex?: number,
   ephemerisProvider: SiderealEphemerisProvider = astronomyEngineEphemerisProvider,
 ): PlanetIngressEvent[] {
-  const { from, to } = clampDateRange(fromUtc, toUtc);
+  const { from, to } = validateDateRange(fromUtc, toUtc);
   const events: PlanetIngressEvent[] = [];
-  const sampleStepMs = planet === 'Moon' ? 0.5 * MS_PER_DAY : planet === 'Sun' || planet === 'Mercury' || planet === 'Venus' || planet === 'Mars'
-    ? MS_PER_DAY
-    : 4 * MS_PER_DAY;
+  const sampleStepMs = planet === 'Moon' ? 0.5 * TIMING_SCAN_MS_PER_DAY : planet === 'Sun' || planet === 'Mercury' || planet === 'Venus' || planet === 'Mars'
+    ? TIMING_SCAN_MS_PER_DAY
+    : 4 * TIMING_SCAN_MS_PER_DAY;
 
   let prevDate = from;
   let prevLon = planetLongitude(planet, prevDate, ephemerisProvider);
@@ -281,7 +339,7 @@ export function findHouseIngressWindows(
     ephemerisProvider,
   );
 
-  const { from, to } = clampDateRange(fromUtc, toUtc);
+  const { from, to } = validateDateRange(fromUtc, toUtc);
   const startLon = planetLongitude(planet, from, ephemerisProvider);
   const startSign = Math.floor(startLon / 30);
   const startHouse = natalHouseFromSign(startSign, natalLagnaSignIndex);
@@ -350,7 +408,7 @@ export function listDashaWindows(
   toUtc: Date,
   level: 'MAHADASHA' | 'ANTARDASHA' | 'PRATYANTARDASHA' = 'ANTARDASHA',
 ): DashaWindowSlice[] {
-  const { from, to } = clampDateRange(fromUtc, toUtc);
+  const { from, to } = validateDateRange(fromUtc, toUtc);
   const fromMs = from.getTime();
   const toMs = to.getTime();
 
@@ -432,7 +490,7 @@ export function rankDomainWindows(
   toUtc: Date,
   ephemerisProvider: SiderealEphemerisProvider = astronomyEngineEphemerisProvider,
 ): RankedTimingWindow[] {
-  const { from, to } = clampDateRange(fromUtc, toUtc);
+  const { from, to } = validateDateRange(fromUtc, toUtc);
   const houses = DOMAIN_HOUSES[domain] || DOMAIN_HOUSES.general;
   const keyPlanets = DOMAIN_LORDS[domain] || DOMAIN_LORDS.general;
 
