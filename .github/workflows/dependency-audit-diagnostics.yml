@@ -200,3 +200,37 @@ jobs:
             npm-debug/*.log
           if-no-files-found: warn
           retention-days: 14
+
+  commit-regenerated-lockfile:
+    name: Commit verified regenerated lockfile
+    needs: lockfile-refresh
+    if: github.event_name == 'push' && github.ref_name == 'phase-1/dependency-remediation'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout dependency-remediation branch
+        uses: actions/checkout@v4
+        with:
+          ref: phase-1/dependency-remediation
+
+      - name: Download verified lockfile artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: regenerated-lockfile-and-audit
+          path: generated
+
+      - name: Replace lockfile with CI-generated result
+        run: cp generated/package-lock.json package-lock.json
+
+      - name: Commit and push the verified lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "Generated lockfile is already current."
+          else
+            git commit -m "chore(phase-1): refresh workspace dependency lockfile"
+            git push origin HEAD:phase-1/dependency-remediation
+          fi
