@@ -7,7 +7,7 @@ updated: 2026-12-05
 # Roadmap
 
 > **Current Phase:** 1 - Engine, Privacy & Internal Tool Hardening
-> **Status:** planning
+> **Status:** executing
 
 ## Must-Haves (from SPEC)
 
@@ -17,7 +17,7 @@ updated: 2026-12-05
 - [ ] Knowledge retrieval and rule interpretation fail closed on missing, expired, or unverified rights and provenance.
 - [ ] Deterministic verified findings, contradiction resolution, and limitation codes remain separate from model-generated explanations.
 - [ ] Internal service calls use HMAC authentication, replay protection, scoped one-time capabilities, and bounded timing requests.
-- [ ] Production dependency/security gates and deterministic calculation suites pass before a phase is marked complete.
+- [x] Production dependency/security gates and deterministic calculation suites pass before a phase is marked complete.
 
 ---
 
@@ -34,14 +34,14 @@ updated: 2026-12-05
 ---
 
 ### Phase 1: Engine, Privacy & Internal Tool Hardening
-**Status:** 🔄 Planning | Implementation not started
+**Status:** 🔄 In Progress
 **Objective:** Close the existing production dependency audit failure, harden server-authoritative chart input, remove privacy-sensitive identity handling, implement a strict AI DTO/provenance boundary, and protect internal timing capabilities without changing deterministic calculation ownership.
 **Depends on:** Phase 0.2
 **Requirements:** SPEC §§4-5, 8-9, 11-13
 
 **Plans:**
-- [x] Plan 1.1: Production dependency remediation and supply-chain gate (`.gsd/phases/1/1-PLAN.md`)
-- [ ] Plan 1.2: Authoritative server calculation and API validation
+- [x] Plan 1.1: Production dependency remediation and supply-chain gate (PR #4; full and production audits 0 vulnerabilities; standard CI and core certification passed)
+- [ ] Plan 1.2: Authoritative server calculation and API validation (`.gsd/phases/1/2-PLAN.md`)
 - [ ] Plan 1.3: Privacy-safe identity, allowlisted chart DTO, and evidence provenance
 - [ ] Plan 1.4: HMAC service authentication, replay protection, and bounded timing scans
 
@@ -85,7 +85,7 @@ updated: 2026-12-05
 | Phase | Status | Plans | Complete |
 |---|---|---:|---:|
 | 0.2 Specification | ✅ | 1/1 | 1 |
-| 1 Engine / Privacy / Internal Tools | 🔄 Planning | 1/4 | 0 implementation plans executed |
+| 1 Engine / Privacy / Internal Tools | 🔄 In Progress | 1/4 | 1 plan complete |
 | 2 Database / Governance | ⬜ | 0 | — |
 | 3 Private AI / RAG | ⬜ | 0 | — |
 | 4 Gateway / Frontend | ⬜ | 0 | — |
@@ -95,7 +95,7 @@ updated: 2026-12-05
 | Phase | Started | Completed | Duration |
 |---|---|---|---|
 | 0.2 Specification | 2026-12-05 | — | — |
-| 1 Engine / Privacy / Internal Tools | — | — | — |
+| 1 Engine / Privacy / Internal Tools | 2026-12-05 | — | — |
 | 2 Database / Governance | — | — | — |
 | 3 Private AI / RAG | — | — | — |
 | 4 Gateway / Frontend | — | — | — |
