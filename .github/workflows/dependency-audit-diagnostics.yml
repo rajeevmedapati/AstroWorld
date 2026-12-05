@@ -1,0 +1,108 @@
+name: Dependency Audit Diagnostics
+
+on:
+  push:
+    branches:
+      - phase-1/dependency-security
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'package.json'
+      - 'backend/package.json'
+      - 'frontend/package.json'
+      - 'package-lock.json'
+      - '.github/workflows/dependency-audit-diagnostics.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-diagnostics:
+    name: Dependency graph and advisory snapshot
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked workspace graph
+        run: npm ci
+
+      - name: Capture full audit JSON
+        run: npm audit --json > audit-full.json
+        continue-on-error: true
+
+      - name: Capture production audit JSON
+        run: npm audit --json --omit=dev > audit-production.json
+        continue-on-error: true
+
+      - name: Explain audited dependency paths
+        run: |
+          npm explain body-parser > explain-body-parser.txt
+          npm explain qs > explain-qs.txt
+          npm explain vite > explain-vite.txt
+          npm ls --all body-parser qs vite > dependency-tree.txt
+        continue-on-error: true
+
+      - name: Explain websocket and stale AI package paths
+        run: |
+          npm explain ws > explain-ws.txt
+          npm ls --all ws @google/genai > ws-ai-dependency-tree.txt
+        continue-on-error: true
+
+      - name: Record patched release metadata
+        run: |
+          npm view body-parser@1.20.9 version dependencies > metadata-body-parser.txt
+          npm view qs@6.16.2 version dependencies > metadata-qs.txt
+          npm view vite@8.4.1 version engines peerDependencies > metadata-vite.txt
+          npm view vitest@4.1.12 version engines peerDependencies dependencies > metadata-vitest-4.1.txt
+          npm view tinypool@2.1.2 version > metadata-tinypool.txt
+          npm view ws@8.23.0 version > metadata-ws.txt
+          npm view @vitejs/plugin-react@6.3.1 version engines peerDependencies > metadata-plugin-react.txt
+          npm view @tailwindcss/vite@4.3.5 version peerDependencies > metadata-tailwind-vite.txt
+          npm view tailwindcss@4.3.5 version > metadata-tailwindcss.txt
+
+      - name: Summarize advisory JSON
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          for (const file of ['audit-full.json', 'audit-production.json']) {
+            const audit = JSON.parse(fs.readFileSync(file, 'utf8'));
+            const meta = audit.metadata?.vulnerabilities || {};
+            console.log(JSON.stringify({ file, metadata: meta }, null, 2));
+            for (const [name, item] of Object.entries(audit.vulnerabilities || {})) {
+              console.log(JSON.stringify({
+                package: name,
+                severity: item.severity,
+                range: item.range,
+                isDirect: item.isDirect,
+                nodes: item.nodes,
+                via: item.via,
+                fixAvailable: item.fixAvailable
+              }));
+            }
+          }
+          NODE
+
+      - name: Upload dependency diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-diagnostics
+          path: |
+            audit-full.json
+            audit-production.json
+            explain-body-parser.txt
+            explain-qs.txt
+            explain-vite.txt
+            dependency-tree.txt
+            explain-ws.txt
+            ws-ai-dependency-tree.txt
+            metadata-*.txt
+          if-no-files-found: error
+          retention-days: 14
