@@ -6,17 +6,17 @@ updated: 2026-12-05
 
 # Roadmap
 
-> **Current Phase:** 1 - Engine, Privacy & Internal Tool Hardening
-> **Status:** planning
+> **Current Phase:** 2 - Database, Licensing & Editorial Governance
+> **Status:** executing
 
 ## Must-Haves (from SPEC)
 
-- [ ] Astronomical and astrological facts remain calculated only by the deterministic TypeScript engine; the AI layer cannot calculate or modify them.
-- [ ] Express remains the public gateway and authoritative server-side chart producer for AI requests.
-- [ ] AI inputs are minimized, field-allowlisted, versioned structural DTOs; raw identity data and unapproved interpretive prose never leak into model context.
+- [x] Astronomical and astrological facts remain calculated only by the deterministic TypeScript engine; the AI layer cannot calculate or modify them.
+- [x] Express remains the public gateway and authoritative server-side chart producer for AI requests.
+- [x] AI inputs are minimized, field-allowlisted, versioned structural DTOs; raw identity data and unapproved interpretive prose are excluded from the v1 model boundary.
 - [ ] Knowledge retrieval and rule interpretation fail closed on missing, expired, or unverified rights and provenance.
 - [ ] Deterministic verified findings, contradiction resolution, and limitation codes remain separate from model-generated explanations.
-- [ ] Internal service calls use HMAC authentication, replay protection, scoped one-time capabilities, and bounded timing requests.
+- [x] Internal service calls use HMAC authentication, replay protection, scoped one-time capabilities, and bounded timing requests.
 - [x] Production dependency/security gates and deterministic calculation suites pass before a phase is marked complete.
 
 ---
@@ -34,7 +34,7 @@ updated: 2026-12-05
 ---
 
 ### Phase 1: Engine, Privacy & Internal Tool Hardening
-**Status:** 🔄 In Progress
+**Status:** ✅ Complete — repository implementation verified
 **Objective:** Close the existing production dependency audit failure, harden server-authoritative chart input, remove privacy-sensitive identity handling, implement a strict AI DTO/provenance boundary, and protect internal timing capabilities without changing deterministic calculation ownership.
 **Depends on:** Phase 0.2
 **Requirements:** SPEC §§4-5, 8-9, 11-13
@@ -45,18 +45,22 @@ updated: 2026-12-05
 - [x] Plan 1.3: Remove unsafe birth-profile fingerprint export (PR #8; no callers; shared export removed; standard CI and production certification passed)
 - [x] Plan 1.4: Typed structural facts and expanded provenance (PR #10; D1/D9/D10, complete Shadbala, Bhava Bala, Chalit, Dosha and exact Dasha records; no calculation formula changes; all CI/certification gates passed)
 - [x] Plan 1.5: SanitizedCanonicalChart v1.0 and RFC 8785 SHA-256 (PR #12; explicit nested allowlists, registered evidence selectors, bounded Dasha, source privacy tests, JCS vectors and hash invariance/change checks; standard CI and production certification passed)
-- [ ] Plan 1.6: HMAC service authentication, atomic replay protection, one-time timing capabilities and strict 1,825-day/120-sample scans (`.gsd/phases/1/6-PLAN.md`)
+- [x] Plan 1.6: HMAC service authentication, atomic replay protection, one-time timing capabilities and strict 1,825-day/120-sample scans (PR #14)
 
 ---
 
 ### Phase 2: Database, Licensing & Editorial Governance
-**Status:** ⬜ Not Started
+**Status:** 🔄 In Progress
 **Objective:** Implement the versioned AI schema, least-privilege read-only views, fail-closed RLS and license-right aggregation, immutable source/rule lineage, and independent editorial approval lifecycle.
 **Depends on:** Phase 1
 **Requirements:** SPEC §§6-7, 10
 
 **Plans:**
-- [ ] Plans to be decomposed after Phase 1 verification
+- [ ] Plan 2.1: License-aware knowledge catalog foundation (`.gsd/phases/2/1-PLAN.md`)
+- [ ] Plan 2.2: Embedding models, vector storage and model-approval lifecycle
+- [ ] Plan 2.3: Immutable astrology rule versions, source lineage and evidence citations
+- [ ] Plan 2.4: Hardened view-owner/reader roles, approved views, fail-closed rights conjunction and revocation behavior
+- [ ] Plan 2.5: AI conversations, preferences/consent, user memory and research/security audit records
 
 ---
 
@@ -87,8 +91,8 @@ updated: 2026-12-05
 | Phase | Status | Plans | Complete |
 |---|---|---:|---:|
 | 0.2 Specification | ✅ | 1/1 | 1 |
-| 1 Engine / Privacy / Internal Tools | 🔄 Planning | 5/6 | 5 plans complete |
-| 2 Database / Governance | ⬜ | 0 | — |
+| 1 Engine / Privacy / Internal Tools | ✅ Complete | 6/6 | 6 plans complete |
+| 2 Database / Licensing / Governance | 🔄 In Progress | 0/5 | 0 |
 | 3 Private AI / RAG | ⬜ | 0 | — |
 | 4 Gateway / Frontend | ⬜ | 0 | — |
 
