@@ -51,6 +51,12 @@ Vitest 4.1.12 reports Node.js compatibility `^20 || ^22 || >=24` and Vite peer c
 
 ## Verification still required after remediation
 
+## Lockfile-generation toolchain
+
+Node.js 22 on the hosted runner includes npm 10.9.9. The fresh-lock attempt reproduced npm/cli issue [#9787](https://github.com/npm/cli/issues/9787): Arborist 8.0.5 crashes in `#loadPeerSet` with `Cannot read properties of null (reading 'edgesOut')` while resolving Vitest 4.1.12's optional peer set. The issue's verified version matrix identifies npm 11.6.0 as containing the null-parent guard. Therefore the CI lockfile-refresh job uses npm 11.6.0 only to generate the package-lock. The standard build, `npm ci`, production certification, and deployment workflows remain on Node.js 22's default npm; the lockfile remains lockfileVersion 3 and must pass a clean npm 10.9.9 install before merge.
+
+This is a package-manager tooling workaround backed by the runner log, not a reason to weaken peer resolution or commit an `.npmrc` with `legacy-peer-deps`.
+
 The baseline report is not evidence of a successful fix. The implementation PR must prove:
 1. `npm ci` succeeds from the regenerated lockfile.
 2. `npm audit --omit=dev --audit-level=high` exits 0.
