@@ -26,8 +26,12 @@ BEGIN
       INTO role_row
       FROM pg_catalog.pg_roles
      WHERE rolname = object_name;
-    IF NOT FOUND OR role_row.rolcanlogin OR role_row.rolsuper OR role_row.rolbypassrls THEN
-      RAISE EXCEPTION 'Role % violates NOLOGIN/NOSUPERUSER/NOBYPASSRLS', object_name;
+    IF NOT FOUND
+       OR role_row.rolsuper
+       OR role_row.rolbypassrls
+       OR (object_name <> 'astroworld_ai_reader' AND role_row.rolcanlogin)
+       OR (object_name = 'astroworld_ai_reader' AND NOT role_row.rolcanlogin) THEN
+      RAISE EXCEPTION 'Role % violates the Phase 2.4 LOGIN/NOLOGIN and NOSUPERUSER/NOBYPASSRLS contract', object_name;
     END IF;
   END LOOP;
 
