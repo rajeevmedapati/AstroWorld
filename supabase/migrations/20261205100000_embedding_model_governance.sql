@@ -187,6 +187,23 @@ USING (
 -- Event governance. Reviewers are resolved only through server-managed grants.
 -- The event must be written before the model transition in the same transaction.
 -- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.require_embedding_model_draft_registration()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.approval_status <> 'DRAFT'
+     OR NEW.is_active IS TRUE
+     OR NEW.approved_by IS NOT NULL
+     OR NEW.approved_at IS NOT NULL
+     OR NEW.hnsw_index_name IS NOT NULL THEN
+    RAISE EXCEPTION 'Embedding models must be registered as inactive DRAFT rows with no approval metadata'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.validate_embedding_model_approval_event()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -488,6 +505,10 @@ FOR EACH ROW EXECUTE PROCEDURE public.set_updated_at();
 CREATE TRIGGER embedding_models_updated_at
 BEFORE UPDATE ON public.embedding_models
 FOR EACH ROW EXECUTE PROCEDURE public.set_updated_at();
+
+CREATE TRIGGER embedding_model_initial_state
+BEFORE INSERT ON public.embedding_models
+FOR EACH ROW EXECUTE FUNCTION public.require_embedding_model_draft_registration();
 
 CREATE TRIGGER embedding_model_event_validate
 BEFORE INSERT ON public.embedding_model_approval_events
