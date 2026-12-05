@@ -1,0 +1,105 @@
+---
+milestone: AstroWorld AI Integration
+version: 0.2
+updated: 2026-12-05
+---
+
+# Roadmap
+
+> **Current Phase:** 1 - Engine, Privacy & Internal Tool Hardening
+> **Status:** planning
+
+## Must-Haves (from SPEC)
+
+- [ ] Astronomical and astrological facts remain calculated only by the deterministic TypeScript engine; the AI layer cannot calculate or modify them.
+- [ ] Express remains the public gateway and authoritative server-side chart producer for AI requests.
+- [ ] AI inputs are minimized, field-allowlisted, versioned structural DTOs; raw identity data and unapproved interpretive prose never leak into model context.
+- [ ] Knowledge retrieval and rule interpretation fail closed on missing, expired, or unverified rights and provenance.
+- [ ] Deterministic verified findings, contradiction resolution, and limitation codes remain separate from model-generated explanations.
+- [ ] Internal service calls use HMAC authentication, replay protection, scoped one-time capabilities, and bounded timing requests.
+- [ ] Production dependency/security gates and deterministic calculation suites pass before a phase is marked complete.
+
+---
+
+## Phases
+
+### Phase 0.2: AI Architecture Specification
+**Status:** ✅ Finalized in PR #1; awaiting merge to `main`
+**Objective:** Establish a reviewed, internally consistent AI integration specification and resolve v1 architecture gates.
+**Requirements:** `.gsd/SPEC.md` Status FINALIZED; PostgreSQL rights/RLS, rule-governance, confidence/contradiction, provider, residency, and production-state contracts.
+
+**Plans:**
+- [x] Specification finalized on `phase-0.2/finalize-ai-architecture` (PR #1, CI passed)
+
+---
+
+### Phase 1: Engine, Privacy & Internal Tool Hardening
+**Status:** 🔄 Planning | Implementation not started
+**Objective:** Close the existing production dependency audit failure, harden server-authoritative chart input, remove privacy-sensitive identity handling, implement a strict AI DTO/provenance boundary, and protect internal timing capabilities without changing deterministic calculation ownership.
+**Depends on:** Phase 0.2
+**Requirements:** SPEC §§4-5, 8-9, 11-13
+
+**Plans:**
+- [x] Plan 1.1: Production dependency remediation and supply-chain gate (`.gsd/phases/1/1-PLAN.md`)
+- [ ] Plan 1.2: Authoritative server calculation and API validation
+- [ ] Plan 1.3: Privacy-safe identity, allowlisted chart DTO, and evidence provenance
+- [ ] Plan 1.4: HMAC service authentication, replay protection, and bounded timing scans
+
+---
+
+### Phase 2: Database, Licensing & Editorial Governance
+**Status:** ⬜ Not Started
+**Objective:** Implement the versioned AI schema, least-privilege read-only views, fail-closed RLS and license-right aggregation, immutable source/rule lineage, and independent editorial approval lifecycle.
+**Depends on:** Phase 1
+**Requirements:** SPEC §§6-7, 10
+
+**Plans:**
+- [ ] Plans to be decomposed after Phase 1 verification
+
+---
+
+### Phase 3: Private AI Service, RAG & Deterministic Rule Evaluation
+**Status:** ⬜ Not Started
+**Objective:** Build the private FastAPI service, governed retrieval and embedding filters, version-pinned rule evaluator, deterministic finding/contradiction/limitation output, and provider-neutral explanation adapter.
+**Depends on:** Phase 2
+**Requirements:** SPEC §§3-7, 9-11
+
+**Plans:**
+- [ ] Plans to be decomposed after Phase 2 verification
+
+---
+
+### Phase 4: Express Integration, Conversation & Frontend
+**Status:** ⬜ Not Started
+**Objective:** Integrate the AI service through authenticated Express routes, consent/quota/cache controls, streaming-safe chat orchestration, and a clear frontend experience that distinguishes verified findings from explanations.
+**Depends on:** Phase 3
+**Requirements:** SPEC §§8-13
+
+**Plans:**
+- [ ] Plans to be decomposed after Phase 3 verification
+
+---
+
+## Progress Summary
+
+| Phase | Status | Plans | Complete |
+|---|---|---:|---:|
+| 0.2 Specification | ✅ | 1/1 | 1 |
+| 1 Engine / Privacy / Internal Tools | 🔄 Planning | 1/4 | 0 implementation plans executed |
+| 2 Database / Governance | ⬜ | 0 | — |
+| 3 Private AI / RAG | ⬜ | 0 | — |
+| 4 Gateway / Frontend | ⬜ | 0 | — |
+
+## Timeline
+
+| Phase | Started | Completed | Duration |
+|---|---|---|---|
+| 0.2 Specification | 2026-12-05 | — | — |
+| 1 Engine / Privacy / Internal Tools | — | — | — |
+| 2 Database / Governance | — | — | — |
+| 3 Private AI / RAG | — | — | — |
+| 4 Gateway / Frontend | — | — | — |
+
+---
+
+*Roadmap is outcome-based. A phase is not complete because files exist; it is complete only after its must-haves are empirically verified and recorded.*
