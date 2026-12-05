@@ -3,7 +3,7 @@ import {
   birthProfileToUtcDate,
   type AIInterpretationContext,
   type PlanetName,
-} from '../../../../shared/index.ts';
+} from '../../../shared/index.ts';
 import {
   findHouseIngressWindows,
   findPlanetSignIngresses,
@@ -11,9 +11,9 @@ import {
   rankDomainWindows,
   scanTransits,
   TimingScanValidationError,
-} from '../../../../shared/engine/timingScan.ts';
+} from '../../../shared/engine/timingScan.ts';
 import { supabase, isSupabaseConfigured } from '../services/supabaseService.ts';
-import { parseAstrologyComputeRequest } from '../../validation/astrologyComputeRequest.ts';
+import { parseAstrologyComputeRequest } from '../validation/astrologyComputeRequest.ts';
 import { computeCanonicalChartWithConfiguredEphemeris, getInitializedConfiguredEphemerisProvider } from '../services/ephemeris/providerRuntime.ts';
 import {
   getAtomicReplayStore,
@@ -22,6 +22,7 @@ import {
 } from '../services/internal/atomicReplayStore.ts';
 import {
   internalServiceAuthStatus,
+  InternalServiceAuthError,
   loadInternalServiceAuthConfig,
   verifyInternalServiceRequest,
   type InternalServiceAuthConfig,
