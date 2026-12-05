@@ -536,6 +536,13 @@ BEGIN
   EXCEPTION WHEN check_violation THEN
     NULL;
   END;
+  BEGIN
+    DELETE FROM public.astrology_rule_versions
+     WHERE id='71000000-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'Immutable rule version deletion unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
 END
 $$;
 
