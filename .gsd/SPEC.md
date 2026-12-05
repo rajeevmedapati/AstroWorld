@@ -1,8 +1,8 @@
 # SPEC.md — AstroWorld AI Integration Architecture & Technical Specification
 
-> **Status**: `DRAFT`
+> **Status**: `FINALIZED`
 >
-> **Planning Lock**: Per `PROJECT_RULES.md`, no implementation code, Python service scaffolding, dependency changes, or database migrations may be executed until this specification is reviewed, phase-gate decisions are resolved, and Status is explicitly updated to `FINALIZED`.
+> **Finalization Record**: Product Owner authorization received 2026-12-05. Architecture contracts and initial phase-gate decisions are resolved in this document. Implementation may proceed only through the approved GSD SPEC → PLAN → EXECUTE → VERIFY → COMMIT protocol; scope-changing decisions require a versioned specification amendment before execution.
 
 ---
 
@@ -12,7 +12,7 @@
 |---|---|
 | **Document** | `.gsd/SPEC.md` |
 | **Phase** | Phase 0.2 — AI Integration Architecture & Technical Specification (Architecture Acceptance Edition) |
-| **Status** | `DRAFT` |
+| **Status** | `FINALIZED` |
 | **Baseline Audit** | Phase 0.1 (Repository HEAD `bc0da8a` on `main`) |
 | **Target Systems** | `@astroworld/frontend`, `@astroworld/backend`, `@astroworld/shared`, `astroworld-ai` (new Python service), Supabase PostgreSQL |
 
@@ -25,7 +25,7 @@ Design a production-grade, source-grounded, privacy-preserving Vedic astrology A
 The AI layer must:
 1. **Never compute or alter astronomical/astrological facts** — all planetary positions, Vargas, Dashas, Shadbala, Ashtakavarga, Yogas, Jaimini Karakas, Panchanga, and Gochara scans remain computed exclusively by `@astroworld/shared` (TypeScript).
 2. **Reason strictly over field-level allowlisted structural facts** (`SanitizedCanonicalChart` v1.0) with all unversioned interpretive prose stripped, paired with licensed classical texts and active, human-approved astrology rules evaluated via a **restricted typed fact registry**.
-3. **Strictly separate deterministic `verifiedFindings[]` from LLM-generated `explanation`** — Python evaluates typed rule predicates pinned to immutable `fact_registry_version` and `template_registry_version` values against chart facts using non-executable `{{variable_id}}` templates to produce deterministic `RuleEvaluationResult` records and `verifiedFindings[]` (including deterministic `confidenceBasis`, coded `contradictions[]`, and coded `limitations[]`), then invokes the LLM solely to explain those findings with mechanical guardrails only (without claiming deterministic semantic verification of free-form prose).
+3. **Strictly separate deterministic `verifiedFindings[]` from LLM-generated `explanation`** — Python evaluates typed rule predicates pinned to immutable `fact_registry_version`, `template_registry_version`, and `contradiction_registry_version` values plus a closed `analytical_pillar` and `evidence_role` against chart facts using non-executable `{{variable_id}}` templates to produce deterministic `RuleEvaluationResult` records and `verifiedFindings[]` (including deterministic `confidenceBasis`, coded `contradictions[]`, and coded `limitations[]`), then invokes the LLM solely to explain those findings with mechanical guardrails only (without claiming deterministic semantic verification of free-form prose).
 4. **Enforce strict privacy, consent, Express service-role user-isolation predicates (`userId` on all user tables), hardened PostgreSQL view-owner isolation (`astroworld_ai_view_owner` + `astroworld_ai_reader`), exact temporal cache precision, fail-closed multi-source edition licensing on chunks, embeddings, and rule-derived text, and capability-scoped tool authorization.**
 
 ---
@@ -207,10 +207,14 @@ Verified against `shared/engine/shadbala.ts:637-671, 945-979`:
 ### 6.4 Restricted Typed Fact Registry & `RuleEvaluationResult`
 
 #### 6.4.1 `FactSelectorRegistry`, Immutable Registry Pinning & Version Compatibility
-Every `astrology_rule_versions` row MUST pin immutable versions for both:
-- `fact_registry_version` (e.g., `"1.0"`): freezes the exact set of valid condition selectors and types.
-- `template_registry_version` (e.g., `"1.0"`): freezes the exact set of valid `effect_template` / `contradiction_notes` placeholder variables (§6.4.3).
-Both version fields are included in `astrology_rule_versions.content_hash_sha256` and cannot mutate after creation.
+Every `astrology_rule_versions` row MUST pin immutable versions for all registries that can change its evaluation or output:
+- `fact_registry_version` (e.g., `1.0`): freezes the exact set of valid condition selectors and types.
+- `template_registry_version` (e.g., `1.0`): freezes the exact set of valid placeholders, variable types, and formatters for `effect_template`, `qualification_conditions`, and `contradiction_notes` (§6.4.3).
+- `contradiction_registry_version` (e.g., `1.0`): freezes contradiction codes, severity, evidence requirements, mitigation rules, and unresolved-resolution policy (§6.5.3).
+- `analytical_pillar`: exactly one required value from the closed `AnalyticalPillar` enum (§6.5.2); it identifies the rule's primary interpretive evidence family.
+- `evidence_role`: exactly one required value from `PRIMARY`, `QUALIFYING`, or `CONTEXTUAL`; it controls how a match may contribute to a finding.
+- `rule_system`: exactly one required value from `PARASHARI`, `JAIMINI`, or `SHARED_CLASSICAL`; it identifies the interpretive tradition, not the analytical pillar. A `SHARED_CLASSICAL` rule requires editorial evidence that the rule is genuinely common to the traditions supported by the cited edition(s).
+All registry pins, `analytical_pillar`, `evidence_role`, and `rule_system` are included in `astrology_rule_versions.content_hash_sha256`, immutable after creation, and exposed in the corresponding evaluation result.
 
 Every leaf predicate in `astrology_rule_versions.condition_spec` MUST reference an exact key from the rule version's pinned `FactSelectorRegistry`. **Arbitrary JSONPath filters (e.g., `planets[?name=='Saturn'].houseNumber`), dynamic expressions, Python `eval`, executable code, or SQL are strictly forbidden.**
 
@@ -232,9 +236,9 @@ Every leaf predicate in `astrology_rule_versions.condition_spec` MUST reference 
   - `transit.<planet_key>.natal_lagna_house`, `transit.<planet_key>.chandra_lagna_house`, `transit.<planet_key>.ashtakavarga_bindus`, `transit.sade_sati.active`, `transit.sade_sati.phase`
   - `yoga.<yoga_id>.present`, `dosha.<dosha_id>.present`, `jaimini.atmakaraka`, `jaimini.amatyakaraka`, `jaimini.karakamsa_navamsha_sign`
 - **Compatibility Matrix & Fail-Closed Quarantine:**
-  - `SanitizedCanonicalChart.schemaVersion` and the Python evaluator declare an explicit supported version matrix mapping `(evaluatorRelease, chartSchemaVersion)` -> `{supportedFactRegistryVersions, supportedTemplateRegistryVersions}` (v1.0: `schemaVersion: "1.0"` <-> `fact_registry_version: "1.0"`, `template_registry_version: "1.0"`).
-  - If an active row from `ai_readonly.v_approved_rule_versions` pins a **retired, unknown, or incompatible** `fact_registry_version` or `template_registry_version`, Python **MUST quarantine/skip** that rule cleanly (never silently reinterpreting selectors, guessing missing fields, or running unpinned defaults) and emit deterministic limitation code `RULE_SKIPPED_REGISTRY_INCOMPATIBLE` with the affected `ruleCode` and pinned version string.
-- Both rule submission and pre-approval transaction gates validate `condition_spec` strictly against the rule version's pinned `fact_registry_version`.
+  - `SanitizedCanonicalChart.schemaVersion` and the Python evaluator declare an explicit supported version matrix mapping `(evaluatorRelease, chartSchemaVersion)` -> `{supportedFactRegistryVersions, supportedTemplateRegistryVersions, supportedContradictionRegistryVersions}` (v1.0: `schemaVersion: 1.0` pairs with all three registry pins at `1.0`).
+  - If an active row from `ai_readonly.v_approved_rule_versions` pins a **retired, unknown, or incompatible** fact, template, or contradiction registry, or has an unknown pillar/evidence role, Python **MUST quarantine/skip** that rule. It must never reinterpret selectors, templates, contradictions, or rule classification using a newer registry. Emit `RULE_SKIPPED_REGISTRY_INCOMPATIBLE` with structured `ruleCode`, incompatible registry name/version, and `ruleVersionId` in limitation context.
+- Rule submission and pre-approval transaction gates validate `condition_spec` against the exact pinned `fact_registry_version`, and every parameterized template field against the exact pinned `template_registry_version`.
 
 #### 6.4.2 Deterministic `RuleEvaluationResult`
 Before invoking the LLM, Python evaluates active approved compatible rules (`ai_readonly.v_approved_rule_versions`) against `SanitizedCanonicalChart` (and `TimingScanResponse`) and emits:
@@ -248,6 +252,10 @@ Before invoking the LLM, Python evaluates active approved compatible rules (`ai_
   "ruleVersionNumber": 3,
   "factRegistryVersion": "1.0",
   "templateRegistryVersion": "1.0",
+  "contradictionRegistryVersion": "1.0",
+  "analyticalPillar": "DASHA",
+  "evidenceRole": "PRIMARY",
+  "ruleSystem": "PARASHARI",
   "matched": true,
   "matchedConditionFacts": [
     {
@@ -270,12 +278,12 @@ Before invoking the LLM, Python evaluates active approved compatible rules (`ai_
 #### 6.4.3 Non-Executable `effect_template` Grammar & Validation
 `astrology_rule_versions.effect_template` (and any parameterized `qualification_conditions` or `contradiction_notes` template strings) uses a **strictly non-executable plain-text placeholder grammar** — keeping `condition_spec` as the sole typed AST:
 
-- **Allowed Grammar:** UTF-8 plain text containing literal static prose and zero-or-more `{{variable_id}}` placeholders where `variable_id` strictly matches `^[a-z][a-z0-9_.]{1,95}$` (e.g., `{{planet.saturn.house_number}}`, `{{dasha.current.mahadasha.lord}}`, `{{matched.primary_evidence_id}}`).
+- **Allowed Grammar:** UTF-8 plain text containing literal static prose and zero-or-more `{{variable_id}}` placeholders where `variable_id` strictly matches `^[a-z][a-z0-9_.]{1,95}$` (e.g., `{{planet.saturn.house_number}}`, `{{dasha.current.mahadasha.lord}}`, `{{matched.primary_evidence_id}}`). This identical grammar applies to every parameterized field: `effect_template`, `qualification_conditions`, `contradiction_notes`, and any approved contradiction/limitation catalog template that accepts variables.
 - **Variable Resolution (`TemplateVariableRegistry`):** Every `variable_id` MUST resolve strictly through the immutable `TemplateVariableRegistry` pinned to `ruleVersion.template_registry_version` (mapping each variable to either a registered scalar/enum key in `fact_registry_version` or a fixed match-context constant such as `matched.primary_value`).
 - **Strictly Forbidden Constructs:** Jinja2/Handlebars/Mako blocks (`{% ... %}`, `{# ... #}`), Python `eval`/`exec`/f-strings/`str.format`, SQL, loops, conditionals, arithmetic, pipes/filters (`|`), bracket indexing (`[...]`), function calls (`()`), HTML/script tags, or arbitrary object/attribute traversal.
 - **Escaping & Type Formatting:** Substituted values are formatted strictly by canonical type formatters (`enum` -> canonical label, `integer`/`number` -> normalized decimal string, `boolean` -> canonical boolean label, ISO date -> UTC ISO-8601 string) and stripped of control characters (`\r`, `\n`, ANSI sequences). Output is plain text only (never interpreted as HTML, Markdown templates, or code).
 - **Fail-Closed Null / Missing-Value Handling:** If any referenced `{{variable_id}}` evaluates to `null`, `undefined`, missing optional sub-record, or unregistered key at evaluation time, template rendering **fails closed**: Python MUST NOT emit `"None"`, `"null"`, `"undefined"`, blank gaps, or guessed fallback text. Instead, Python suppresses emitting that `RULE_INTERPRETATION` finding and records deterministic limitation code `TEMPLATE_VARIABLE_UNAVAILABLE` (referencing `ruleCode` and `variable_id`) in `InterpretResponse.limitations[]`.
-- **Two-Stage Validation Gate:** The Express editorial API enforces strict grammar + `TemplateVariableRegistry` allowlist validation **both** at rule submission (`DRAFT` / `IN_REVIEW`) **and** inside the approval transaction immediately before transitioning a version to `APPROVED`. Any unregistered placeholder, malformed delimiter, or forbidden syntax rejects with `422 INVALID_EFFECT_TEMPLATE`.
+- **Two-Stage Validation Gate:** The Express editorial API enforces strict grammar + `TemplateVariableRegistry` allowlist validation for **every parameterized field** (`effect_template`, `qualification_conditions`, `contradiction_notes`, and parameterized approved contradiction/limitation templates) both at rule submission (`DRAFT` / `IN_REVIEW`) and inside the approval transaction immediately before transitioning a version to `APPROVED`. Validation also checks the rule's pinned fact/template/contradiction registry versions and each template variable's declared value type. Any unregistered placeholder, malformed delimiter, incompatible registry pin, or forbidden syntax rejects with `422 INVALID_EFFECT_TEMPLATE` or `422 RULE_REGISTRY_INCOMPATIBLE`, as applicable.
 
 ### 6.5 Output Separation: `verifiedFindings[]` vs `explanation`
 
@@ -293,29 +301,67 @@ Every field of every item in `verifiedFindings[]` is deterministically produced 
 | `findingType` | Python Engine | Closed enum: `RULE_INTERPRETATION` \| `DIRECT_ASTRONOMICAL_FACT`. | Derived from evaluator source (matched rule vs engine coordinate/boundary). | Structural enum; always permitted. |
 | `domain` | Python Engine | Closed domain enum (`astrology_rules.domain` or resolved chart domain). | Coupled to `ruleId` or chart evidence slice. | Structural enum; always permitted. |
 | `coreStatement` | Python Engine | `RULE_INTERPRETATION`: plain-text render of approved `effect_template` + `TemplateVariableRegistry`; `DIRECT_ASTRONOMICAL_FACT`: registered static format over verified coordinate/boundary facts. | Cites matched facts / evidence IDs used to populate template variables. | User response always receives approved plain-text statement; passed to external LLM `ModelPromptContext` **ONLY** if `allowExternalLlmTransmission === true` (if `false`, stripped from prompt and replaced with structural metadata only). |
-| `ruleApplications[]` | Python Engine | Array of `{ ruleId, ruleVersionId, factRegistryVersion, templateRegistryVersion, evaluationResultId, matchedConditionFacts, supportingEvidenceIds, citationIds }` (`[]` only for `DIRECT_ASTRONOMICAL_FACT`). | Every `matchedConditionFacts[].evidenceId` and `supportingEvidenceIds[]` must exist in engine evidence pool. | `ruleCode`, IDs, and matched structured facts always permitted; prose `qualificationConditions`/`contradictionNotes` stripped from `ModelPromptContext` if `allowExternalLlmTransmission === false`. |
+| `ruleApplications[]` | Python Engine | Array of `{ ruleId, ruleVersionId, factRegistryVersion, templateRegistryVersion, contradictionRegistryVersion, analyticalPillar, evidenceRole, ruleSystem, evaluationResultId, matchedConditionFacts, supportingEvidenceIds, citationIds }` (`[]` only for `DIRECT_ASTRONOMICAL_FACT`). | Every `matchedConditionFacts[].evidenceId` and `supportingEvidenceIds[]` must exist in engine evidence pool. | Registry IDs, pillar/evidence-role enums, and matched structured facts always permitted; source-derived qualification/contradiction prose is stripped when external-transmission rights are false. |
 | `evidenceIds[]` | Python Engine | Deduplicated sorted list of all supporting engine evidence keys (`EVID_*`). | Every ID must resolve in `sanitizedChart.evidencePool` or `timingScanResponse.generatedEvidenceRecords`. | Engine evidence IDs are AstroWorld calculation keys; always permitted. |
 | `sourceCitations[]` | Python + PostgreSQL | Server-hydrated from `ai_readonly.v_approved_evidence_citations` via `citationIds[]`. | Anchored to approved `rule_version_id` -> `source_editions`. | Active valid edition required (`allow_commercial_use = true` + valid dates); `quoteExcerpt` masked to `NULL` unless `allow_verbatim_quote = true`; `quoteExcerpt` stripped from external LLM prompt unless `allow_external_llm_transmission = true`. |
 | `confidenceBasis` | Python Engine | Closed enum (`DIRECT` \| `SUPPORTED` \| `CONVERGENT` \| `CONTEXTUAL` \| `UNRESOLVED`) assigned strictly per §6.5.2. | Derived solely from matched rules, supporting `evidenceIds[]`, and `contradictions[]`. | Structural enum; always permitted (LLM cannot override). |
 | `timingPrecision` | Python Engine | Closed enum (`EXACT` \| `EVENT_WINDOW` \| `UNKNOWN`) derived strictly from `evidenceIds[]` record type (§7.2). | `EXACT` requires exact ingress/Dasha boundary evidence record; `EVENT_WINDOW` requires window evidence. | Structural enum; always permitted. |
 | `exactEventType` | Python Engine | Closed enum (`SOLAR_SIGN_INGRESS` \| `PLANET_SIGN_INGRESS` \| `DASHA_PERIOD_BOUNDARY`) or `null`. | Non-null iff `timingPrecision === "EXACT"` and backed by matching boundary evidence record. | Structural enum; always permitted. |
 | `timingWindow` | Python Engine | `{ exactTimestampUtc, windowStartIso, windowEndIso }` copied verbatim from verified engine timestamps/boundaries. | Mutual-exclusion invariant enforced against `evidenceIds[]`. | AstroWorld calculation timestamps; always permitted. |
-| `contradictions[]` | Python Engine | Deterministic array (§6.5.3) of `{ contradictionCode, statement, positiveFactors, challengingFactors, unresolved, citationIds }`. | `positiveFactors` & `challengingFactors` contain real `evidenceIds[]` only. | Computed deterministically; external LLM receives `statement` / citation text only when `allowExternalLlmTransmission === true` (if `false`, stripped to code + IDs only). |
-| `limitations[]` | Python Engine | Deterministic array (§6.5.3) of `{ limitationCode, message }` from registered closed catalog. | Anchored to system/chart/licensing telemetry (e.g., Shadbala absence, stripped source text). | Non-licensed structural/system notices; always permitted in response & `ModelPromptContext`. |
+| `contradictions[]` | Python Engine | Deterministic array (§6.5.3) of `{ contradictionCode, severity, statement, positiveFactors, challengingFactors, unresolved, citationIds }`. | `positiveFactors` & `challengingFactors` contain real `evidenceIds[]` only. | Severity/unresolved are registry-derived structural fields; source-derived statement/citation text reaches an external LLM only when all linked editions permit it. |
+| `limitations[]` | Python Engine | Deterministic array (§6.5.4) of `{ limitationCode, message, context? }` from registered closed catalog. Context may contain only the applicable subset of `ruleCode`, `factRegistryVersion`, `templateRegistryVersion`, `variableId`, and `editionId`. | Anchored to system/chart/licensing telemetry and the exact affected record. | Non-licensed structural/system notices; always permitted. Context values are opaque identifiers/version strings, not source excerpts. |
 
-#### 6.5.2 Deterministic `confidenceBasis` Classification Rules
-Python computes `confidenceBasis` deterministically using strict precedence order (LLM prompt output NEVER sets or modifies `confidenceBasis`):
-1. **`UNRESOLVED`:** Assigned whenever `contradictions[]` contains at least one item with `unresolved === true` (e.g., equal-weight conflicting D1/Varga/Shadbala/Dasha signals or missing required qualifying factor for a contradictory condition).
-2. **`DIRECT`:** Assigned exclusively to `DIRECT_ASTRONOMICAL_FACT` findings (`ruleApplications: []`) directly summarizing verified coordinate, Dasha boundary, or ingress evidence with zero unresolved contradictions.
-3. **`CONVERGENT`:** Assigned when zero `unresolved` contradictions exist AND **`>= 2` distinct analytical pillars** corroborate the finding within `domain` (e.g., `>= 2` independent active `APPROVED` rules matched across different pillars such as D1 + D9/Shadbala + active Dasha/TimingScan window, backed by distinct `evidenceIds[]`).
-4. **`SUPPORTED`:** Assigned when zero `unresolved` contradictions exist AND **1** `APPROVED` rule matches with non-empty `matchedConditionFacts[]`, valid `supportingEvidenceIds[]`, and (for `SOURCE_DERIVED` rules) valid `citationIds[]`.
-5. **`CONTEXTUAL`:** Assigned for background/qualifying matched factors (e.g., general planetary state or partial/optional-signal rule without independent Dasha/Varga corroboration) that carry zero `unresolved` contradictions and have no contradictory primary refutation.
+#### 6.5.2 Analytical Pillars & Deterministic `confidenceBasis` Classification Rules
 
-#### 6.5.3 Deterministic `contradictions[]` and `limitations[]` Generation
-- Both `verifiedFindings[].contradictions[]`, `verifiedFindings[].limitations[]`, and top-level `InterpretResponse.limitations[]` are **100% deterministic**:
-  - **Contradictions (`ContradictionCode` Registry):** Python evaluates deterministic conflict checks alongside matched rules (e.g., `CONTRA_SHADBALA_BELOW_MINIMUM` when `shadbala.<planet>.meets_classical_minimum === false`, `CONTRA_PLANET_COMBUST_OR_RETROGRADE`, `CONTRA_ADVERSE_GOCHARA_TRANSIT`, `CONTRA_DASHA_NATAL_DIVERGENCE`) plus registered non-executable contradiction templates attached to matched rules, binding `positiveFactors[]` and `challengingFactors[]` exclusively to valid engine `evidenceIds[]` and setting `unresolved` deterministically by rule/conflict severity.
-  - **Limitations (`LimitationCode` Registry):** Emitted strictly from closed enum codes with registered static plain-text templates (e.g., `RULE_SKIPPED_REGISTRY_INCOMPATIBLE`, `TEMPLATE_VARIABLE_UNAVAILABLE`, `SOURCE_TEXT_WITHHELD_BY_LICENSE`, `SHADBALA_PROVISIONAL_LIMITED`, `TRANSIT_WINDOW_CLAMPED`, `TIMING_SCAN_DISABLED_EXACT_ONLY_BY_EPHEMERIS`).
-  - **LLM Prohibition:** The LLM cannot invent entries inside `verifiedFindings[].contradictions[]`, `verifiedFindings[].limitations[]`, or `InterpretResponse.limitations[]`; `explanation.addressedContradictions[]` and `explanation.limitationsStated[]` only explain those deterministically emitted items.
+`AnalyticalPillar` is a closed, versioned enum pinned to each immutable rule version:
+- `NATAL_D1` — D1 Rashi placements, houses, lords, and structural combinations.
+- `DIVISIONAL_VARGA` — explicitly identified varga charts such as D9 and D10; D1-derived facts alone cannot be re-labelled as Varga evidence.
+- `PLANETARY_STRENGTH` — complete Shadbala, Bhava Bala, and approved strength/avastha facts.
+- `DASHA` — Vimshottari MD/AD/PD periods and exact boundary records.
+- `TRANSIT` — sidereal gochara, ingress, and Parashari transit evidence.
+- `ASHTAKAVARGA` — BAV/SAV bindus and sign strength.
+- `JAIMINI` — approved Jaimini karaka/pada facts.
+- `PANCHANGA` — tithi, vara, nakshatra, yoga, and karana facts.
+
+Every rule version has exactly one `analytical_pillar` and one `evidence_role`:
+- `PRIMARY` rules may independently support an interpretive finding.
+- `QUALIFYING` rules may add a qualification or limitation but cannot independently establish the finding.
+- `CONTEXTUAL` rules provide descriptive background only and cannot be used to assert an outcome or event prediction.
+
+The evaluator derives an `evidenceFamilyKey` from the registered evidence `sourceSystem` plus the normalized `FactSelectorRegistry` family prefix. Reusing the same `evidenceId`, the same evidence family, or multiple rules from the same pillar never counts as independent corroboration. Distinct evidence IDs alone do not prove independence. `CONVERGENT` evidence must use the same `rule_system`; cross-system aggregation is prohibited unless a separately versioned and independently approved interoperability registry explicitly authorizes that exact mapping. Comparative mode reports each tradition's findings in parallel and does not turn disagreement into convergence. `confidenceBasis` is an **evidence-support classification, not a probability, statistical confidence score, or guarantee of an event**.
+
+Python computes `confidenceBasis` deterministically with this strict precedence (LLM output NEVER sets or modifies it):
+1. **`UNRESOLVED`:** At least one contradiction is marked unresolved under the pinned `ContradictionCodeRegistry`; this class takes precedence over all other classes.
+2. **`DIRECT`:** The finding is `DIRECT_ASTRONOMICAL_FACT`, has no rule applications, and is backed directly by verified engine coordinate/ingress/Dasha-boundary evidence with no unresolved contradiction.
+3. **`CONVERGENT`:** At least two active `APPROVED` `PRIMARY` rule versions match within the same domain, each has a different `analytical_pillar`, and their supporting evidence families are distinct and non-overlapping. At least two distinct evidence records must resolve. This is cross-pillar corroboration, not statistical independence.
+4. **`SUPPORTED`:** Exactly one active `APPROVED` `PRIMARY` rule version matches with non-empty `matchedConditionFacts[]` and valid supporting evidence; `SOURCE_DERIVED` rules also require valid citation IDs and complete active lineage. Any additional matches are only `QUALIFYING` or `CONTEXTUAL`.
+5. **`CONTEXTUAL`:** No `PRIMARY` rule matched, but at least one `QUALIFYING` or `CONTEXTUAL` rule matched and all evidence resolves; it must be presented as context only, not as a deterministic prediction.
+6. **No eligible evidence:** Do not manufacture a finding or assign a fallback class. Emit the applicable deterministic limitation instead.
+
+#### 6.5.3 Deterministic Contradiction Registry & Resolution
+
+Every contradiction code is an immutable entry in the versioned `ContradictionCodeRegistry` identified by each rule's `contradiction_registry_version`. Each entry MUST define:
+- `contradictionCode` (unique closed enum key) and registry version.
+- Exact registered predicate/selectors and required evidence categories.
+- `severity`: one of `INFORMATIONAL`, `QUALIFYING`, `MATERIAL`, `BLOCKING`.
+- `resolutionPolicy`: `NEVER_AUTO_RESOLVED`, `RESOLVED_ONLY_BY_REGISTERED_MITIGATOR`, or `QUALIFICATION_ONLY`.
+- Any allowed mitigation code and its exact required selector/evidence predicates.
+- A registered non-executable statement template and source lineage, where source-derived.
+
+Deterministic resolution rules:
+- `BLOCKING` is always `unresolved = true` when its registered predicate matches.
+- `MATERIAL` is `unresolved = true` unless the registry's exact registered mitigation predicate is positively established with supporting evidence; no text similarity or LLM judgement may resolve it.
+- `INFORMATIONAL` and `QUALIFYING` are `unresolved = false` and remain visible as information/qualification.
+- Missing evidence, unknown code/version, unavailable mitigation selector, or incompatible registry fails closed: do not claim the contradiction is resolved; quarantine the affected rule/finding and emit a structured limitation.
+- `positiveFactors[]` and `challengingFactors[]` MUST reference existing engine evidence IDs. A contradiction statement cannot create new astrological facts.
+
+The v1.0 registry includes the initial approved codes `CONTRA_SHADBALA_BELOW_MINIMUM`, `CONTRA_PLANET_COMBUST_OR_RETROGRADE`, `CONTRA_ADVERSE_GOCHARA_TRANSIT`, and `CONTRA_DASHA_NATAL_DIVERGENCE`. Each code's exact predicate, severity, evidence requirements, and mitigation policy must be declared in the immutable registry manifest before a rule using it can be approved. An unregistered code is rejected.
+
+#### 6.5.4 Deterministic `limitations[]` Generation
+
+- `verifiedFindings[].limitations[]` and top-level `InterpretResponse.limitations[]` are 100% deterministic closed-catalog outputs. Each entry contains `limitationCode`, a static approved `message`, and optional structured `context` containing only the applicable subset of `ruleCode`, `factRegistryVersion`, `templateRegistryVersion`, `variableId`, and `editionId`.
+- Initial codes include `RULE_SKIPPED_REGISTRY_INCOMPATIBLE`, `TEMPLATE_VARIABLE_UNAVAILABLE`, `SOURCE_TEXT_WITHHELD_BY_LICENSE`, `SHADBALA_PROVISIONAL_LIMITED`, `TRANSIT_WINDOW_CLAMPED`, and `TIMING_SCAN_DISABLED_EXACT_ONLY_BY_EPHEMERIS`.
+- The LLM cannot create or modify finding or top-level limitations. `explanation.limitationsStated[]` may only refer to deterministic codes already present; it cannot introduce new limitations.
 
 ### 6.6 Privacy, Sensitive-Data Classification, Consent & Canonical Hashing
 
@@ -416,6 +462,9 @@ All public AI endpoints reside on Express under `/api/ai/*`, protected by `authe
           "ruleVersionId": "uuid",
           "factRegistryVersion": "1.0",
           "templateRegistryVersion": "1.0",
+          "contradictionRegistryVersion": "1.0",
+          "analyticalPillar": "DASHA",
+          "evidenceRole": "PRIMARY",
           "evaluationResultId": "eval_uuid",
           "matchedConditionFacts": [
             {
@@ -453,6 +502,7 @@ All public AI endpoints reside on Express under `/api/ai/*`, protected by `authe
       "contradictions": [
         {
           "contradictionCode": "CONTRA_STRENGTH_AFFLICTION_MODERATED",
+          "severity": "MATERIAL",
           "statement": "Deterministic contradiction note from registered code or approved rule template.",
           "positiveFactors": ["EVID_..."],
           "challengingFactors": ["EVID_..."],
@@ -463,7 +513,14 @@ All public AI endpoints reside on Express under `/api/ai/*`, protected by `authe
       "limitations": [
         {
           "limitationCode": "SHADBALA_PROVISIONAL_LIMITED",
-          "message": "Deterministic plain-text limitation description from closed LimitationCode catalog."
+          "message": "Deterministic plain-text limitation description from closed LimitationCode catalog.",
+          "context": {
+            "ruleCode": null,
+            "factRegistryVersion": null,
+            "templateRegistryVersion": null,
+            "variableId": null,
+            "editionId": null
+          }
         }
       ]
     }
@@ -471,7 +528,14 @@ All public AI endpoints reside on Express under `/api/ai/*`, protected by `authe
   "limitations": [
     {
       "limitationCode": "RULE_SKIPPED_REGISTRY_INCOMPATIBLE",
-      "message": "Deterministic cross-finding evaluation notice (e.g., quarantined incompatible rule or stripped restricted source text)."
+      "message": "Deterministic cross-finding evaluation notice (e.g., quarantined incompatible rule or stripped restricted source text).",
+      "context": {
+        "ruleCode": "RULE_EXAMPLE",
+        "factRegistryVersion": "1.0",
+        "templateRegistryVersion": "1.0",
+        "variableId": null,
+        "editionId": null
+      }
     }
   ],
   "explanation": {
@@ -615,9 +679,9 @@ Therefore, AstroWorld defines **three strictly separated database roles**:
    CREATE ROLE astroworld_ai_view_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
    ```
    - **Not** owner of any underlying knowledge, rule, or user base tables.
-   - Granted **minimum `SELECT` privileges ONLY** on: `knowledge_sources`, `source_editions`, `knowledge_chunks`, `embedding_models`, `knowledge_chunk_embeddings`, `astrology_rules`, `astrology_rule_versions`, `rule_version_source_lineage`, `evidence_citations`.
+   - Granted **minimum `SELECT` privileges ONLY** on: `knowledge_sources`, `source_editions`, `knowledge_documents`, `knowledge_chunks`, `embedding_models`, `knowledge_chunk_embeddings`, `astrology_rules`, `astrology_rule_versions`, `rule_version_source_lineage`, `evidence_citations`.
    - Zero `INSERT`/`UPDATE`/`DELETE` privileges; zero grants on `auth.*`, `profiles`, `kundli_charts`, `user_bookmarks`, `audit_logs`, `ai_conversations`, `ai_messages`, `user_ai_preferences`, `user_memory_items`, `rule_approval_events`, `embedding_model_approval_events`, `research_audit_logs`.
-   - Subject to **explicit RLS policies** on the underlying base tables limiting `astroworld_ai_view_owner` visibility strictly to approved, commercially permitted, license-valid (`license_status IN ('LICENSED', 'PUBLIC_DOMAIN_VERIFIED')` AND `license_evidence_ref IS NOT NULL`), and date-valid (`(effective_from IS NULL OR effective_from <= CURRENT_DATE) AND (expires_at IS NULL OR expires_at > CURRENT_DATE)`) rows.
+   - Subject to **explicit RLS policies on every referenced base table**, including `knowledge_documents`: its policy must bind `knowledge_documents.edition_id` to an edition satisfying commercial-use, retrieval, active-license, evidence, and date predicates; the chunk policy must additionally require `approval_status = 'APPROVED'`; the embedding policy must enforce the applicable local/external embedding right. The view owner sees only approved, commercially permitted, license-valid (`license_status IN ('LICENSED', 'PUBLIC_DOMAIN_VERIFIED')` AND `license_evidence_ref IS NOT NULL`), date-valid (`(effective_from IS NULL OR effective_from <= CURRENT_DATE) AND (expires_at IS NULL OR expires_at > CURRENT_DATE)`) records. Every base-table dependency of every `v_approved_*` view must have a least-privilege `SELECT` grant and explicit RLS policy before the view is deployable.
 3. **`astroworld_ai_reader` (Python Service Login Role):**
    ```sql
    CREATE ROLE astroworld_ai_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
@@ -630,7 +694,7 @@ Therefore, AstroWorld defines **three strictly separated database roles**:
      - `ai_readonly.v_approved_embedding_models` (`em.approval_status = 'APPROVED' AND em.is_active = true`; omits draft/deprecated/internal metadata)
      - `ai_readonly.v_approved_chunk_embeddings` (joins `knowledge_chunk_embeddings kce` -> `embedding_models em` (`em.approval_status = 'APPROVED' AND em.is_active = true`) -> `knowledge_chunks kc` (`kc.approval_status = 'APPROVED'`) -> `knowledge_documents kd` -> `source_editions se` (`se.allow_commercial_use = true AND se.allow_retrieval = true AND se.license_status IN ('LICENSED', 'PUBLIC_DOMAIN_VERIFIED') AND se.license_evidence_ref IS NOT NULL AND (se.effective_from IS NULL OR se.effective_from <= CURRENT_DATE) AND (se.expires_at IS NULL OR se.expires_at > CURRENT_DATE)` AND `((em.is_external_provider = false AND se.allow_local_embedding = true) OR (em.is_external_provider = true AND se.allow_external_embedding_transmission = true))`); **no `knowledge_chunk_embeddings.approval_status` column exists**)
      - `ai_readonly.v_approved_rules` (`is_active = true AND active_version_id IS NOT NULL`)
-     - `ai_readonly.v_approved_rule_versions` (`INNER JOIN astrology_rules r ON r.active_version_id = rv.id WHERE rv.status = 'APPROVED' AND r.is_active = true`; aggregates linked `rule_version_source_lineage` / `source_editions` fail-closed via `BOOL_AND`: `SOURCE_DERIVED` rules require `>= 1` linked edition and **all** linked editions active/date-valid/licensed with `allow_commercial_use = true AND allow_retrieval = true`; computes `allow_external_llm_transmission` via `BOOL_AND(se.allow_external_llm_transmission ...)` — `false` if any linked edition restricts/expires/lacks evidence, or `true` only for lineage-free `ORIGINAL_SYNTHESIS`)
+     - `ai_readonly.v_approved_rule_versions` (`INNER JOIN astrology_rules r ON r.active_version_id = rv.id WHERE rv.status = 'APPROVED' AND r.is_active = true`; aggregates linked `rule_version_source_lineage` / `source_editions` fail-closed via `BOOL_AND`: `SOURCE_DERIVED` rules require `>= 1` linked edition and **all** linked editions active/date-valid/licensed with `allow_commercial_use = true AND allow_retrieval = true`; computes `allow_external_llm_transmission` using `BOOL_AND(COALESCE(se.allow_external_llm_transmission, FALSE) ...)` — `false` if any linked edition denies/is NULL/restricts/expires/lacks evidence, or `true` for lineage-free `ORIGINAL_SYNTHESIS` only when the content-hash-bound originality attestation and independent editorial provenance approval are valid)
      - `ai_readonly.v_approved_evidence_citations` (joined to active approved rule versions + active license/date-valid `source_editions` with `se.allow_commercial_use = true AND se.allow_retrieval = true`; `quote_excerpt` masked to `NULL` unless `se.allow_verbatim_quote = true`)
    - **Zero `SECURITY DEFINER` query RPCs** exposed to `astroworld_ai_reader`; `astroworld-ai` NEVER receives `SUPABASE_SERVICE_ROLE_KEY`.
 
@@ -650,7 +714,7 @@ Because [`supabaseService.ts`](file:///c:/Users/RAJIV%20MEDAPATI/Desktop/astrowo
    - Headers: `X-Service-Id`, `X-Key-Id`, `X-Timestamp`, `X-Nonce`, `X-Signature`.
    - `canonicalString = "{UPPERCASE_METHOD}\n{EXACT_PATH_NO_QUERY}\n{X-Service-Id}\n{X-Key-Id}\n{X-Timestamp}\n{X-Nonce}\n{LOWERCASE_HEX_SHA256(rawUtf8BodyBytes)}"`.
    - Reject unexpected query strings on internal POST endpoints (`400`); hash `rawUtf8BodyBytes` prior to JSON parsing; compare with `timingSafeEqual` / `compare_digest`.
-3. **Replay & Clock Window:** Reject `|serverEpochSec - X-Timestamp| > 60` (`401`). Store `(X-Service-Id, X-Nonce)` for `TTL = 120s` (duplicate -> `409 REPLAY_DETECTED`). In-memory LRU allowed **only** for single-instance deployment; multi-instance deployments require shared atomic Redis (`SET NX EX 120`).
+3. **Replay & Clock Window:** Reject `|serverEpochSec - X-Timestamp| > 60` (`401`). Store `(X-Service-Id, X-Nonce)` for `TTL = 120s` (duplicate -> `409 REPLAY_DETECTED`). In-memory nonce/LRU state is **local development and isolated tests only**. Every production deployment, including a single instance, requires shared atomic Redis-compatible state (`SET NX EX 120`) for replay protection, one-time capability consumption, idempotency, and cross-worker consistency.
 4. **Route Allowlists & Rotation:** `astroworld-backend` -> `/internal/v1/interpret`; `astroworld-ai` -> `/internal/v1/engine/timing-scan`. Dual-key rotation via `INTERNAL_AUTH_KEYS_JSON` + `INTERNAL_AUTH_ACTIVE_KEY_ID` (separate from `CAPABILITY_SIGNING_KEYS_JSON` and `CACHE_KEY_HMAC_KEYS_JSON`).
 5. **SSRF Defense (Not Solved by HMAC):** Static env-configured internal base URLs, disabled HTTP redirects (`redirect: 'error'` / `follow_redirects=False`), strict private egress firewall rules, and operation/path allowlists.
 
@@ -663,7 +727,7 @@ Because [`supabaseService.ts`](file:///c:/Users/RAJIV%20MEDAPATI/Desktop/astrowo
 
 ### 8.5 Editorial & Embedding Model Governance Authority (Server-Verified)
 - Approval endpoints MUST derive `reviewer_id` and governance role exclusively from trusted server-side Supabase auth state (`auth.users.raw_app_meta_data->>'role'` or server-managed `editorial_role_grants` writable only by `service_role`) — **NEVER** from client-supplied `reviewer_id` or `reviewer_role` fields. Self-registered `user` accounts have zero editorial or model-approval privileges.
-- **`astrology_rule_versions` Approval (`astrology_editor`):** PostgreSQL `BEFORE INSERT` trigger on `rule_approval_events` enforces verified `astrology_editor` authority AND `reviewer_id <> rule_version.created_by` after verifying two-stage `condition_spec` + `effect_template` validation against the rule version's pinned `fact_registry_version` and `template_registry_version`.
+- **`astrology_rule_versions` Approval (`astrology_editor`):** PostgreSQL approval transaction/trigger on `rule_approval_events` enforces verified `astrology_editor` authority AND `reviewer_id <> rule_version.created_by`; for `ORIGINAL_SYNTHESIS`, it also requires independent review of the creator's originality/provenance attestation. Before approval it validates `condition_spec`, `analytical_pillar`, `evidence_role`, and every parameterized `effect_template`, `qualification_conditions`, `contradiction_notes`, contradiction, or limitation template against the exact pinned fact/template/contradiction registry versions. No rule may be approved when source origin or required rights are uncertain.
 - **`embedding_models` Approval (`ai_governance_admin` / `platform_admin`):** Model registration (`DRAFT`), approval (`APPROVED` + `is_active` toggle), and retirement (`DEPRECATED`) are restricted to server-verified `ai_governance_admin` / `platform_admin` roles recorded in `embedding_model_approval_events` with PostgreSQL trigger enforcing `reviewer_id <> embedding_model.created_by`.
 
 ---
@@ -721,7 +785,7 @@ erDiagram
 ```
 
 #### Granular Source Rights, Multi-Source Conjunction & Revocation Enforcement
-Every `source_editions` record explicitly separates 8 distinct rights flags (all default `false`; **public accessibility != commercial AI permission**), backed by `license_status` (`PUBLIC_DOMAIN_VERIFIED`, `LICENSED`, `RESTRICTED`, `REVOKED`), `license_evidence_ref`, `restrictions_notes`, `territory_scope`, `effective_from`, `expires_at`, and `next_review_at`:
+Every `source_editions` record explicitly separates 8 distinct rights flags, each defined `BOOLEAN NOT NULL DEFAULT FALSE`; **public accessibility != commercial AI permission** and a missing/NULL right is always denial. Legacy NULL values must be migrated to `FALSE` before the constraint is enabled. The flags are backed by `license_status` (`PUBLIC_DOMAIN_VERIFIED`, `LICENSED`, `RESTRICTED`, `REVOKED`), `license_evidence_ref`, `restrictions_notes`, `territory_scope`, `effective_from`, `expires_at`, and `next_review_at`:
 1. `allow_storage` -> Checked at **Ingestion**.
 2. `allow_extraction_transform` -> Checked at **Chunking / Rule Extraction**.
 3. `allow_local_embedding` -> Checked for **Local/Self-Hosted Embedding** (independent from external embedding).
@@ -733,9 +797,9 @@ Every `source_editions` record explicitly separates 8 distinct rights flags (all
 
 ##### Multi-Source Lineage Aggregation (`rule_version_source_lineage`)
 - `SOURCE_DERIVED` rules MUST link `>= 1` `source_editions` row via `rule_version_source_lineage` (empty lineage fails DB/approval checks and excludes the rule from active views).
-- Rights across all linked editions aggregate by **fail-closed conjunction (`BOOL_AND`)**:
+- Rights across all linked editions aggregate by **fail-closed conjunction (`BOOL_AND`)**. For every flag `F`, use `BOOL_AND(COALESCE(se.F, FALSE))`; NULL is never ignored as if it were permission. Also require non-empty lineage for every `SOURCE_DERIVED` rule and reject missing/invalid edition rows:
   - **Active View Eligibility (`v_approved_rule_versions`):** Excluded unless **all** linked editions have `allow_commercial_use = true`, `allow_retrieval = true`, `license_status IN ('LICENSED', 'PUBLIC_DOMAIN_VERIFIED')`, non-null `license_evidence_ref`, and valid active `[effective_from, expires_at)`.
-  - **External LLM Transmission (`allow_external_llm_transmission`):** Computed as `false` if **any** linked edition sets `allow_external_llm_transmission = false`, expires, loses `license_evidence_ref`, becomes `RESTRICTED`/`REVOKED`, or if a `SOURCE_DERIVED` rule has 0 lineage rows. Only `ORIGINAL_SYNTHESIS` rules with 0 source lineage default to `true`.
+  - **External LLM Transmission (`allow_external_llm_transmission`):** Computed as `false` if **any** linked edition denies the right, is NULL, expires, loses `license_evidence_ref`, becomes `RESTRICTED`/`REVOKED`, or if a `SOURCE_DERIVED` rule has zero lineage rows. A lineage-free `ORIGINAL_SYNTHESIS` rule is eligible only when its creator supplies a non-empty `originality_attestation` affirming original authorship and complete source-provenance disclosure, the attestation is bound to the immutable content hash, and an independent server-verified `astrology_editor` (not the creator/attester) approves that provenance. If the creator cannot confidently attest that no identifiable source edition materially informed the rule, it MUST be classified `SOURCE_DERIVED`; if the source cannot be identified or its rights cannot be established, the rule is not approved for external transmission. No missing/unknown provenance defaults to original synthesis.
 
 ##### Rights Revocation & Expiry Behavior
 When a `source_editions` row expires (`expires_at <= CURRENT_DATE`), changes `license_status` to `'RESTRICTED'`/`'REVOKED'`, or revokes any `allow_*` flag:
@@ -749,10 +813,10 @@ When a `source_editions` row expires (`expires_at <= CURRENT_DATE`), changes `li
 | Object | Key Columns & Constraints | Access / RLS / Ownership | Indexes |
 |---|---|---|---|
 | **1. `knowledge_sources`** | `id`, `slug` UNIQUE, `title`, `sanskrit_title`, `author_or_sage`, `tradition` | `FORCE RLS`; owned by `astroworld_table_owner`; Python reads `ai_readonly.v_approved_knowledge_sources` only | `(tradition, slug)` |
-| **2. `source_editions`** | `id`, `source_id`, publication/ISBN metadata, 8 distinct `allow_*` booleans, `license_status` (`PUBLIC_DOMAIN_VERIFIED`, `LICENSED`, `RESTRICTED`, `REVOKED`), `license_evidence_ref`, `restrictions_notes`, `territory_scope`, `effective_from`, `expires_at`, `next_review_at` | `FORCE RLS`; `astroworld_ai_view_owner` RLS policy filters `allow_commercial_use = true`, valid license/evidence, & active date window; Python reads `ai_readonly.v_approved_source_editions` | `(source_id, license_status, effective_from, expires_at)` |
+| **2. `source_editions`** | `id`, `source_id`, publication/ISBN metadata, 8 distinct `allow_* BOOLEAN NOT NULL DEFAULT FALSE` flags, `license_status` (`PUBLIC_DOMAIN_VERIFIED`, `LICENSED`, `RESTRICTED`, `REVOKED`), `license_evidence_ref`, `restrictions_notes`, `territory_scope`, `effective_from`, `expires_at`, `next_review_at` | `FORCE RLS`; `astroworld_ai_view_owner` RLS policy filters `allow_commercial_use = true`, valid license/evidence, & active date window; Python reads `ai_readonly.v_approved_source_editions` | `(source_id, license_status, effective_from, expires_at)` |
 | **3. `knowledge_documents` & `knowledge_chunks`** | Docs: `id`, `edition_id`, `checksum_sha256`, `ingestion_status`. Chunks: `id`, `document_id`, `edition_id`, `chapter`, `verse_ref`, `page_number`, `chunk_text`, `token_count`, `approval_status` (`DRAFT`, `APPROVED`, `ARCHIVED`) | `FORCE RLS`; Python queries `ai_readonly.v_approved_knowledge_chunks` only (`APPROVED` + valid edition + `allow_retrieval`) | GIN FTS on `chunk_text`; `(edition_id, chapter, verse_ref)` |
 | **4. `embedding_models` & `knowledge_chunk_embeddings`** | `embedding_models`: `id`, `provider`, `model_name`, `model_version`, `dimensions` INT, `distance_metric`, `is_external_provider` BOOL, `approval_status` (`DRAFT`, `APPROVED`, `DEPRECATED`), `is_active` BOOL, `created_by` UUID, `approved_by` UUID NULL, `approved_at` TIMESTAMPTZ NULL. `knowledge_chunk_embeddings`: `(chunk_id, embedding_model_id)` PK, `embedding` `vector`, `created_at` (no row `approval_status` column) | `FORCE RLS`; model approval requires server-verified `ai_governance_admin`/`platform_admin` (`approved_by <> created_by`, §8.5); `v_approved_embedding_models` requires `em.approval_status = 'APPROVED' AND em.is_active = true`; `v_approved_chunk_embeddings` joins approved active `embedding_models` + approved `knowledge_chunks` + valid `source_editions` enforcing separate `allow_local_embedding` vs `allow_external_embedding_transmission` | Per-active-model HNSW index; partial `(is_active) WHERE approval_status = 'APPROVED'` |
-| **5. `astrology_rules`, `astrology_rule_versions` & `rule_version_source_lineage`** | `astrology_rules`: `id`, `rule_code` UNIQUE, `domain`, `school`, `title`, `is_active` BOOL, `active_version_id` UUID NULL. `astrology_rule_versions`: `id`, `rule_id`, `version_number`, `fact_registry_version` TEXT, `template_registry_version` TEXT, `origin_type` (`ORIGINAL_SYNTHESIS` \| `SOURCE_DERIVED`), `condition_spec` JSONB (registered `FactSelectorRegistry` AST only), `effect_template` (non-executable `{{variable_id}}` plain text only), `contradiction_notes`, `qualification_conditions`, `status` (`DRAFT`, `IN_REVIEW`, `APPROVED`, `REJECTED`, `DEPRECATED`), `content_hash_sha256`, `created_by`. `rule_version_source_lineage`: `(rule_version_id, edition_id)` PK | `astrology_rule_versions` is **immutable**. `FORCE RLS`. Submission & approval gates validate `condition_spec` against `fact_registry_version` and `effect_template` against `template_registry_version` (§6.4.3). Trigger enforces `active_version_id` points only to `APPROVED` version of same `rule_id` and `SOURCE_DERIVED` rules link `>= 1` `source_editions`. Python queries `ai_readonly.v_approved_rule_versions` (joined on `r.active_version_id = rv.id`), applying `BOOL_AND` lineage rights | Unique `(rule_id, version_number)`; partial index `WHERE status = 'APPROVED'` |
+| **5. `astrology_rules`, `astrology_rule_versions` & `rule_version_source_lineage`** | `astrology_rules`: `id`, `rule_code` UNIQUE, `domain`, `school`, `title`, `is_active` BOOL, `active_version_id` UUID NULL. `astrology_rule_versions`: `id`, `rule_id`, `version_number`, `fact_registry_version` TEXT, `template_registry_version` TEXT, `contradiction_registry_version` TEXT, `analytical_pillar` (closed `AnalyticalPillar` enum), `evidence_role` (`PRIMARY`, `QUALIFYING`, `CONTEXTUAL`), `rule_system` (`PARASHARI`, `JAIMINI`, `SHARED_CLASSICAL`), `origin_type` (`ORIGINAL_SYNTHESIS` or `SOURCE_DERIVED`), `originality_attestation` TEXT NULL, `originality_attested_by` UUID NULL, `originality_attested_at` TIMESTAMPTZ NULL, `condition_spec` JSONB (registered `FactSelectorRegistry` AST only), `effect_template`, `qualification_conditions`, and `contradiction_notes` (non-executable templates validated against the pinned `TemplateVariableRegistry`), `status` (`DRAFT`, `IN_REVIEW`, `APPROVED`, `REJECTED`, `DEPRECATED`), `content_hash_sha256`, `created_by`. DB constraints require all registry/pillar/role/tradition fields; `ORIGINAL_SYNTHESIS` requires a content-hash-bound attestation and independent approval; uncertain origin cannot be approved. `rule_version_source_lineage`: `(rule_version_id, edition_id)` PK | `astrology_rule_versions` is **immutable**. `FORCE RLS`. Submission & approval gates validate `condition_spec`, `analytical_pillar`, `evidence_role`, and every parameterized template against their exact pinned fact/template/contradiction registry versions (§6.4.1–§6.4.3). Trigger enforces `active_version_id` points only to `APPROVED` version of same `rule_id` and `SOURCE_DERIVED` rules link `>= 1` `source_editions`. Python queries `ai_readonly.v_approved_rule_versions` (joined on `r.active_version_id = rv.id`), applying `BOOL_AND` lineage rights | Unique `(rule_id, version_number)`; partial index `WHERE status = 'APPROVED'` |
 | **6. `evidence_citations`** | `id`, `rule_version_id`, `edition_id`, `chunk_id` NULL, `chapter`, `verse_range`, `page_range`, `fact_path_selectors`, `quote_excerpt` | `FORCE RLS`; Python queries `ai_readonly.v_approved_evidence_citations` (`quote_excerpt` masked unless `allow_verbatim_quote = true`) | `(rule_version_id)`, `(edition_id)` |
 | **7. `editorial_role_grants`, `rule_approval_events` & `embedding_model_approval_events`** | `editorial_role_grants`: `(user_id PK, role)` (`astrology_editor` \| `ai_governance_admin` \| `platform_admin`) writable only by `service_role`/DB admin. `rule_approval_events` & `embedding_model_approval_events`: `id`, target FK, `from_status`, `to_status`, `reviewer_id`, `rationale`, `created_at` | Triggers verify server-assigned governance role AND `reviewer_id <> created_by`. Append-only. | `(rule_version_id, created_at DESC)`, `(embedding_model_id, created_at DESC)` |
 | **8. `ai_conversations` & `ai_messages`** | Conv: `id`, `user_id` CASCADE, `chart_id` ON DELETE SET NULL, `title`, timestamps. Msg: `id`, `conversation_id` CASCADE, `user_id` CASCADE, `role`, `verified_findings_json` JSONB, `explanation_json` JSONB, `chart_content_hash_sha256`, `rule_version_ids`, `created_at` | RLS `auth.uid() = user_id` (**defense-in-depth only**). Express `SUPABASE_SERVICE_ROLE_KEY` MUST enforce server-derived `user_id` predicates on every query/mutation/child join (§8.2). **Zero Python / view-owner access.** | `(user_id, updated_at DESC)`, `(conversation_id, created_at ASC)` |
@@ -765,7 +829,7 @@ When a `source_editions` row expires (`expires_at <= CURRENT_DATE`), changes `li
 ## 11. Versioning Strategy
 
 1. **API Contract Version:** `/internal/v1/...` + `contractVersion: "1.0"`.
-2. **Pinned Chart Schema, Fact Registry & Template Registry Compatibility:** `SanitizedCanonicalChart.schemaVersion: "1.0"` pairs via explicit compatibility matrix with immutable rule pins `fact_registry_version: "1.0"` and `template_registry_version: "1.0"` (§6.4.1). Active rules pinning retired or incompatible versions are quarantined fail-closed (`RULE_SKIPPED_REGISTRY_INCOMPATIBLE`), never silently reinterpreted.
+2. **Pinned Chart Schema & Registry Compatibility:** `SanitizedCanonicalChart.schemaVersion: "1.0"` pairs via the explicit evaluator compatibility matrix with immutable rule pins `fact_registry_version: "1.0"`, `template_registry_version: "1.0"`, and `contradiction_registry_version: "1.0"`, plus the rule's closed `analytical_pillar` and `evidence_role` (§6.4.1). Retired/incompatible pins are quarantined fail-closed (`RULE_SKIPPED_REGISTRY_INCOMPATIBLE`), never silently reinterpreted.
 3. **Engine & Methodology Version:** `calculationManifest` (`engineName`, `engineVersion`, `ephemerisDataset`, `ayanamshaSystem`, `houseSystem`, `lunarNodeType`, `nutationApplied`, `timeScaleUsed`, `dashaYearDays: 365.25`).
 4. **Knowledge, Rule, Embedding & Rights Versions:** `astrology_rules.active_version_id` -> immutable `astrology_rule_versions`, `source_editions` (`rightsEpoch` cache invalidation), and `embedding_models` (`approval_status = 'APPROVED' AND is_active = true`).
 
@@ -785,8 +849,8 @@ Standardized error envelope: `{ success: false, errorCode, message, requestId, r
 | `REPLAY_DETECTED` / `CAPABILITY_ALREADY_CONSUMED` | `409` | Express / Python | Reused `(X-Service-Id, X-Nonce)` or re-presented capability `jti`. |
 | `CHART_NOT_FOUND` | `404` | Express | Chart/conversation/memory missing or fails server-derived `user_id` ownership predicate. |
 | `UNMINIMIZABLE_PII_REJECTED` | `422` | Express | Sensitive input cannot be minimized for external LLM and no private/ZDR route is available. |
-| `INVALID_EFFECT_TEMPLATE` | `422` | Express | `effect_template` fails non-executable `{{variable_id}}` grammar, contains forbidden logic/tags, or references unregistered variables at submission or pre-approval. |
-| `RULE_REGISTRY_INCOMPATIBLE` | `422` / Metric | Express / Python | Rule pins retired or incompatible `fact_registry_version` / `template_registry_version` (rejected at submission/approval; quarantined fail-closed at runtime with `RULE_SKIPPED_REGISTRY_INCOMPATIBLE`). |
+| `INVALID_EFFECT_TEMPLATE` | `422` | Express | Any parameterized `effect_template`, `qualification_conditions`, `contradiction_notes`, or approved contradiction/limitation template fails non-executable `{{variable_id}}` grammar, type/escaping validation, or pinned registry allowlist at submission or pre-approval. |
+| `RULE_REGISTRY_INCOMPATIBLE` | `422` / Metric | Express / Python | Rule pins retired or incompatible `fact_registry_version`, `template_registry_version`, or `contradiction_registry_version`, or contains an unknown `analytical_pillar` / `evidence_role` (rejected at submission/approval; quarantined fail-closed at runtime with `RULE_SKIPPED_REGISTRY_INCOMPATIBLE`). |
 | `GROUNDING_VERIFICATION_FAILED` | `502` | Python | Deterministic `verifiedFindings[]` construction invariant failure or `explanation` mechanical guardrail violation (invalid `findingId`, disallowed date, missing domain disclaimer). |
 | `LLM_PROVIDER_UNAVAILABLE` | `503` | Python | Provider timeout/5xx (`retryable: true`). Core deterministic UI unaffected. |
 
@@ -798,8 +862,8 @@ Standardized error envelope: `{ success: false, errorCode, message, requestId, r
 
 | Finding / Topic | Classification | Specification Decision |
 |---|---|---|
-| Client-side calculation (`App.tsx:201`) vs backend `providerRuntime.ts` | **Authoritative Source Gap** | **Express is the single authoritative chart producer for AI.** Switching frontend to server `/api/astrology/compute` when Swiss Ephemeris is active is a **Phase 1 Gate**. |
-| Ephemeris selection (`astronomy-engine` vs `swiss-ephemeris`) | **Phase Gate** | Gated by independent precision validation & AGPL/commercial licensing review (`ASTROWORLD_SWISS_LICENSE_MODE`). |
+| Client-side calculation (`App.tsx:201`) vs backend `providerRuntime.ts` | **Authoritative Source Gap** | **Express is the single authoritative chart producer for AI.** AI requests must use a chart produced/verified by server `/api/astrology/compute`; frontend-local calculations may remain preview-only and are never authoritative AI input. |
+| Ephemeris selection (`astronomy-engine` vs `swiss-ephemeris`) | **Approved v1.0 Decision** | Use `astronomy-engine` as the selected v1.0 AI provider baseline with server-side calculation authority and Lahiri settings. Phase 1 release acceptance must independently verify supported dates, time scales, coordinate outputs, and known boundary cases against suitable reference data; passing existing repository tests alone is not a new independent certification. Keep Swiss Ephemeris disabled for AI production until separate precision/convergence certification passes and AGPL obligations or a commercial license are documented and approved (`ASTROWORLD_SWISS_LICENSE_MODE`). |
 | `profiles.preferred_ayanamsa` (`schema.sql:35`) | **Encoded Decision** | **Lahiri-only (`Lahiri_Chitrapaksha`) for AI v1.0.** |
 | `strength.shadbala` vs `completeShadbala` & `ShadbalaFactor.verdict` | **Verified Inconsistency / Heuristic** | `SanitizedStrengthFacts.shadbala` maps `completeShadbala` (`classical_full`), drops unversioned `verdict` (`1.15`/`0.95`), and adds `meetsClassicalMinimum` (`>= 1.0`). |
 | `specialPoints` (`shared/engine/specialPoints.ts`) | **Encoded Decision** | **Entire `specialPoints` object excluded from AI v1.0** (§6.1.2). |
@@ -850,27 +914,31 @@ All cached chart data is **sensitive personal data** — accessible only by Expr
 
 ---
 
-## 15. Risks and Unresolved Decisions (Phase Gates)
+## 15. Risks and Approved Phase-Gate Decisions
 
 ### Key Risks
-- **Inference & Quasi-Identification:** Mitigated by treating derived charts as sensitive personal data, Express service-role `userId` ownership isolation, intent-minimizing `ModelPromptContext`, external-AI consent, and HMAC-keyed scoped caches.
-- **Hallucinated Astrology / Dates / Citations:** Mitigated by `FactSelectorRegistry`, pinned immutable registry versions with fail-closed quarantine, non-executable `{{variable_id}}` templates, deterministic `verifiedFindings[]` separated from LLM `explanation` (with mechanical guardrails clearly scoped), restricted exact event types, and server-hydrated citations.
-- **Privilege / Licensing Bypass:** Mitigated by `FORCE ROW LEVEL SECURITY`, separate non-table-owner `astroworld_ai_view_owner`, `astroworld_ai_reader`, approved-active `embedding_models`, `BOOL_AND` multi-source lineage conjunction across 8 distinct rights flags + revocation sweeps, and `reviewer_id <> created_by`.
+- **Inference & Quasi-Identification:** Mitigated by treating derived charts as sensitive personal data, Express service-role `userId` ownership isolation, intent-minimizing `ModelPromptContext`, explicit external-AI consent, and HMAC-keyed scoped caches.
+- **Hallucinated Astrology / Dates / Citations:** Mitigated by `FactSelectorRegistry`, pinned immutable registry versions, non-executable templates, deterministic `verifiedFindings[]` separated from LLM `explanation`, mechanical-only narrative guardrails, restricted exact event types, and server-hydrated citations.
+- **Privilege / Licensing Bypass:** Mitigated by `FORCE ROW LEVEL SECURITY`, complete view-owner base-table grants/RLS policies, non-NULL fail-closed rights, source-lineage conjunction, original-synthesis provenance review, embedding approval, and revocation sweeps.
+- **Production Dependency Security:** The current baseline production certification is failing `npm audit --omit=dev --audit-level=high` because of reported production dependency advisories (including `body-parser`, `qs`, and the Vite dependency tree). Phase 1 must remediate with compatible targeted updates/overrides and rerun certification; no blind `npm audit fix --force` or unreviewed major upgrade.
 
-### Remaining Phase-Gate Decisions
-1. **Ephemeris Authority Gate (Phase 1):** Confirm `astronomy-engine` vs `swiss-ephemeris` for production and whether frontend switches to server `/api/astrology/compute`.
-2. **LLM Vendor & Residency Gate (Phase 3):** Select initial LLM provider(s) after data residency, ZDR, and contractual review.
-3. **Deployment & Shared Store Gate (Phase 3):** Confirm single-instance vs multi-instance deployment (determining Redis requirement at launch for atomic nonces, one-time `jti`, and split cache).
+### Approved Architecture Decisions (No Phase 0.2 Blocker)
+1. **Ephemeris Authority:** AI v1.0 selects server-side Express + `@astroworld/shared` with `astronomy-engine` and Lahiri as its default implementation baseline; this document does not claim independent accuracy certification. Swiss Ephemeris remains optional and disabled for AI production until independent reference/convergence tests and a documented AGPL-compliance or commercial-license decision are approved. The frontend may retain local chart previews, but only server calculation is passed to AI.
+2. **LLM Provider & Residency:** The architecture remains provider-independent; no LLM vendor is selected by this specification. A provider may be enabled for production only after data-residency assessment, ZDR/non-training contractual guarantees, DPA/security review, prompt-data minimization, and explicit per-user external-AI consent. Until then, deterministic findings and local/private model development remain available; external transmission is disabled.
+3. **Deployment & Shared State:** Initial production is single-region with stateless Express/Python services and managed PostgreSQL. A shared managed Redis-compatible store is required from the first production deployment for atomic HMAC nonce replay protection, one-time capability `jti`, idempotency, distributed quotas/locks, shared caches, and `rightsEpoch` invalidation. In-memory nonce/LRU state is local-development only. Multi-region active-active is deferred until consistency, residency, and disaster-recovery certification.
+4. **Rule/Tradition Governance:** Every approved rule is tagged `PARASHARI`, `JAIMINI`, or `SHARED_CLASSICAL`; Parashari is the initial v1.0 default profile, while Jaimini rules are available only when separately source-reviewed, registry-compatible, and approved. Comparative output labels each tradition separately. Cross-tradition convergence requires a separately approved interoperability registry and is off by default.
+
+These decisions close the Phase 0.2 architecture gates. Vendor onboarding, Swiss Ephemeris enablement, and multi-region activation remain explicitly gated deployment activities; they do not authorize weakening the v1.0 contracts.
 
 ---
 
 ## 16. Future Implementation Phases
 
-- **Phase 1 — Engine, Privacy & Internal Tool Hardening (TypeScript/Express):** Replace `computeProfileFingerprint()`, add `/api/astrology/compute` validation, align `swissEphemerisAdapter` nutation/manifest, add `panchanga.isDayBirth`, `calculationManifest.dashaYearDays`, `meetsClassicalMinimum`, `retrogradeDignityModifier`, `mitigationCodes`, and structured transit `aspectKind`/`houseDistance`, expand `provenance.ts` (D10, completeShadbala, Chalit, Doshas, `EVID_TIMING_INGRESS_*`, `EVID_DASHA_BOUNDARY_*`), implement strict field-allowlist `sanitizeChartForAI()` + `chartContentHashSha256`, and implement one-time-`jti` capability-protected `POST /internal/v1/engine/timing-scan` (`<= 1825d`, `Math.floor(horizonDays / 120) + 1`).
-- **Phase 2 — Database Schema, Hardened View-Owner & Editorial Governance (Supabase):** Create migrations for knowledge, 8-flag `source_editions` licensing, `embedding_models` (`approval_status`, `created_by`, `approved_by`, `approved_at`, `is_active`) + `embedding_model_approval_events`, `astrology_rules` (`active_version_id`) + immutable `astrology_rule_versions` (`fact_registry_version`, `template_registry_version`, `FactSelectorRegistry` AST, non-executable `effect_template`) + `rule_version_source_lineage` (`BOOL_AND`), `evidence_citations`, `editorial_role_grants`, `rule_approval_events` (`reviewer_id <> created_by`), `ai_*` (`verified_findings_json` + `explanation_json`) & `user_memory_items` + external-AI consent columns, `FORCE ROW LEVEL SECURITY` on base tables, `astroworld_ai_view_owner` + `astroworld_ai_reader` (`NOSUPERUSER NOBYPASSRLS`) + `ai_readonly.v_approved_*` (`security_barrier = true`) views, revoke `anon` select on `profiles`, add revocation vector purge jobs, and enforce service-role `userId` isolation across routes + export/delete.
-- **Phase 3 — Python FastAPI AI Service (`astroworld-ai`):** Implement FastAPI + Pydantic v2 contracts, canonical HMAC-SHA256 (`X-Key-Id`) + replay middleware, `astroworld_ai_reader` client, pinned registry compatibility validator (`RULE_SKIPPED_REGISTRY_INCOMPATIBLE` quarantine), non-executable `{{variable_id}}` renderer (`TEMPLATE_VARIABLE_UNAVAILABLE` fail-closed), `FactSelectorRegistry` deterministic evaluator (`RuleEvaluationResult` -> `verifiedFindings[]` with deterministic `confidenceBasis` + coded `contradictions`/`limitations`), `BOOL_AND` `allow_external_llm_transmission` gating on chunks AND rule-derived text, intent-minimized `ModelPromptContext` builder, provider-independent LLM adapter (`explanation` only), mechanical post-generation guardrails + server-hydrated citations, and health/finance safety guardrails.
+- **Phase 1 — Engine, Privacy & Internal Tool Hardening (TypeScript/Express):** First remediate the known production dependency audit findings with compatible targeted upgrades/overrides and verify `npm audit --omit=dev --audit-level=high`; do not use force upgrades or unreviewed major versions. Then replace `computeProfileFingerprint()`, add `/api/astrology/compute` validation, align `swissEphemerisAdapter` nutation/manifest, add `panchanga.isDayBirth`, `calculationManifest.dashaYearDays`, `meetsClassicalMinimum`, `retrogradeDignityModifier`, `mitigationCodes`, and structured transit `aspectKind`/`houseDistance`, expand `provenance.ts` (D10, completeShadbala, Chalit, Doshas, `EVID_TIMING_INGRESS_*`, `EVID_DASHA_BOUNDARY_*`), implement strict field-allowlist `sanitizeChartForAI()` + `chartContentHashSha256`, and implement one-time-`jti` capability-protected `POST /internal/v1/engine/timing-scan` (`<= 1825d`, `Math.floor(horizonDays / 120) + 1`).
+- **Phase 2 — Database Schema, Hardened View-Owner & Editorial Governance (Supabase):** Create migrations for knowledge, 8-flag `source_editions` licensing, `embedding_models` (`approval_status`, `created_by`, `approved_by`, `approved_at`, `is_active`) + `embedding_model_approval_events`, `astrology_rules` (`active_version_id`) + immutable `astrology_rule_versions` (`fact_registry_version`, `template_registry_version`, `contradiction_registry_version`, `analytical_pillar`, `evidence_role`, `rule_system`, original-synthesis provenance attestation, `FactSelectorRegistry` AST, uniformly validated non-executable templates) + `rule_version_source_lineage` (`BOOL_AND`), `evidence_citations`, `editorial_role_grants`, `rule_approval_events` (`reviewer_id <> created_by`), `ai_*` (`verified_findings_json` + `explanation_json`) & `user_memory_items` + external-AI consent columns, `FORCE ROW LEVEL SECURITY` on base tables, `astroworld_ai_view_owner` + `astroworld_ai_reader` (`NOSUPERUSER NOBYPASSRLS`) + `ai_readonly.v_approved_*` (`security_barrier = true`) views, revoke `anon` select on `profiles`, add revocation vector purge jobs, and enforce service-role `userId` isolation across routes + export/delete.
+- **Phase 3 — Python FastAPI AI Service (`astroworld-ai`):** Implement FastAPI + Pydantic v2 contracts, canonical HMAC-SHA256 (`X-Key-Id`) + replay middleware, `astroworld_ai_reader` client, pinned fact/template/contradiction registry compatibility validator (`RULE_SKIPPED_REGISTRY_INCOMPATIBLE` quarantine), non-executable uniformly validated `{{variable_id}}` renderer (`TEMPLATE_VARIABLE_UNAVAILABLE` fail-closed), `AnalyticalPillar` / `evidence_role` / `rule_system` taxonomy, versioned `ContradictionCodeRegistry`, `FactSelectorRegistry` deterministic evaluator (`RuleEvaluationResult` -> `verifiedFindings[]` with deterministic `confidenceBasis` + coded `contradictions`/`limitations`), `BOOL_AND` `allow_external_llm_transmission` gating on chunks AND rule-derived text, intent-minimized `ModelPromptContext` builder, provider-independent LLM adapter (`explanation` only), mechanical post-generation guardrails + server-hydrated citations, and health/finance safety guardrails.
 - **Phase 4 — Express Gateway, HMAC Cache & Frontend Integration:** Implement `/api/ai/*` public routes with strict server-derived `userId` isolation on all parent/child service-role queries (external-AI consent gate, rate/quota, `X-Idempotency-Key`, one-time capability issuance, HMAC-keyed split natal + exact-evalDate temporal + timing-scan cache + `rightsEpoch` invalidation), server-verified two-stage editorial & model approval APIs (`app_metadata` / `editorial_role_grants`), React UI clearly separating `verifiedFindings[]` from `explanation` + consent/memory controls, and full end-to-end security/IDOR/licensing verification.
 
 ---
 
-*Last updated: 2026-12-05 | Status: `DRAFT` (Awaiting Product Owner Review)*
+*Last updated: 2026-12-05 | Status: `FINALIZED` (Product Owner Authorized; Phase 0.2 Architecture Accepted)*
