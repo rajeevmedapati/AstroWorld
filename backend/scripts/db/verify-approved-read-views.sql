@@ -487,7 +487,12 @@ BEGIN
   SELECT count(*) INTO v_processed
     FROM public.embedding_revocation_jobs
    WHERE edition_id='20000000-0000-4000-8000-000000000001'
-     AND purge_local=TRUE AND processed_at IS NOT NULL;
+     AND rights_epoch=(
+       SELECT rights_epoch FROM public.source_editions
+        WHERE id='20000000-0000-4000-8000-000000000001'
+     )
+     AND purge_local=TRUE
+     AND processed_at IS NOT NULL;
 
   IF v_local_count <> 0 OR v_external_count <> 1 OR v_processed <> 1 THEN
     RAISE EXCEPTION 'Service purge must remove only local vector and mark local job complete; local %, external %, processed %',
