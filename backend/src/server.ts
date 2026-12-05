@@ -20,6 +20,7 @@ import { authRouter } from './routes/authRoutes.ts';
 import { chartRouter } from './routes/chartRoutes.ts';
 import { geoRouter } from './routes/geoRoutes.ts';
 import { astrologyRouter } from './routes/astrologyRoutes.ts';
+import { createInternalTimingScanRouter } from './routes/internalTimingScanRoutes.ts';
 import { supabase, isSupabaseConfigured } from './services/supabaseService.ts';
 import { isAllowedRequestOrigin, isDeployedEnvironment } from './utils/originAllowlist.ts';
 
@@ -85,6 +86,10 @@ app.use((req, res, next) => {
   }
 });
 
+// Internal timing service accepts raw JSON bytes for HMAC verification before parsing.
+app.use('/internal/v1/engine/timing-scan', createInternalTimingScanRouter());
+
+// Public API JSON parsing runs only after the raw-body internal endpoint is mounted.
 app.use(express.json({ limit: '1mb' }));
 
 // Mount Modular API Routers
