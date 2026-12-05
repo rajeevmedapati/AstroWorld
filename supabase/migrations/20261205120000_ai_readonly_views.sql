@@ -247,6 +247,75 @@ CREATE TRIGGER source_editions_90_embedding_revocation
 AFTER UPDATE ON public.source_editions
 FOR EACH ROW EXECUTE FUNCTION public.enqueue_embedding_revocation_job();
 
+-- The rule-version and lineage SELECT policies must not call the SECURITY
+-- DEFINER rights helper: PostgreSQL checks function EXECUTE as the querying
+-- role even for a normal owner-rights view. The view-owner can see lineage
+-- records internally; every edition is then LEFT JOINed under source_editions
+-- FORCE RLS, so a hidden/missing edition produces an invalid fail-closed row.
+DROP POLICY astrology_rule_versions_view_owner_select ON public.astrology_rule_versions;
+DROP POLICY rule_version_lineage_view_owner_select ON public.rule_version_source_lineage;
+DROP POLICY evidence_citations_view_owner_select ON public.evidence_citations;
+
+CREATE POLICY astrology_rule_versions_view_owner_select
+ON public.astrology_rule_versions
+FOR SELECT TO astroworld_ai_view_owner
+USING (
+  status='APPROVED'
+  AND EXISTS (
+    SELECT 1 FROM public.rule_registry_versions f
+     WHERE f.registry_name='FACT_SELECTOR'
+       AND f.registry_version=astrology_rule_versions.fact_registry_version
+       AND f.status='APPROVED'
+  )
+  AND EXISTS (
+    SELECT 1 FROM public.rule_registry_versions t
+     WHERE t.registry_name='TEMPLATE_VARIABLE'
+       AND t.registry_version=astrology_rule_versions.template_registry_version
+       AND t.status='APPROVED'
+  )
+  AND EXISTS (
+    SELECT 1 FROM public.rule_registry_versions c
+     WHERE c.registry_name='CONTRADICTION_CODE'
+       AND c.registry_version=astrology_rule_versions.contradiction_registry_version
+       AND c.status='APPROVED'
+  )
+  AND (
+    (
+      origin_type='SOURCE_DERIVED'
+      AND EXISTS (
+        SELECT 1 FROM public.rule_version_source_lineage l
+         WHERE l.rule_version_id=astrology_rule_versions.id
+      )
+    )
+    OR
+    (
+      origin_type='ORIGINAL_SYNTHESIS'
+      AND NOT EXISTS (
+        SELECT 1 FROM public.rule_version_source_lineage l
+         WHERE l.rule_version_id=astrology_rule_versions.id
+      )
+      AND originality_attestation_content_hash_sha256=content_hash_sha256
+      AND approved_by IS DISTINCT FROM created_by
+    )
+  )
+);
+
+CREATE POLICY rule_version_lineage_view_owner_select
+ON public.rule_version_source_lineage
+FOR SELECT TO astroworld_ai_view_owner
+USING (TRUE);
+
+CREATE POLICY evidence_citations_view_owner_select
+ON public.evidence_citations
+FOR SELECT TO astroworld_ai_view_owner
+USING (
+  EXISTS (
+    SELECT 1 FROM public.astrology_rule_versions rv
+     WHERE rv.id=evidence_citations.rule_version_id
+       AND rv.status='APPROVED'
+  )
+);
+
 -- ---------------------------------------------------------------------------
 -- Eight explicit security-barrier views. They expose no editorial-event,
 -- author-account, audit, queue, user or authentication metadata.
@@ -400,53 +469,9 @@ SELECT
   r.title,
   r.active_version_id
 FROM public.astrology_rules r
-JOIN public.astrology_rule_versions rv
+JOIN ai_readonly.v_approved_rule_versions rv
   ON rv.id=r.active_version_id AND rv.rule_id=r.id
-WHERE r.is_active=TRUE
-  AND rv.status='APPROVED'
-  AND EXISTS (
-    SELECT 1 FROM public.rule_registry_versions f
-     WHERE f.registry_name='FACT_SELECTOR'
-       AND f.registry_version=rv.fact_registry_version
-       AND f.status='APPROVED'
-  )
-  AND EXISTS (
-    SELECT 1 FROM public.rule_registry_versions t
-     WHERE t.registry_name='TEMPLATE_VARIABLE'
-       AND t.registry_version=rv.template_registry_version
-       AND t.status='APPROVED'
-  )
-  AND EXISTS (
-    SELECT 1 FROM public.rule_registry_versions c
-     WHERE c.registry_name='CONTRADICTION_CODE'
-       AND c.registry_version=rv.contradiction_registry_version
-       AND c.status='APPROVED'
-  )
-  AND (
-    (
-      rv.origin_type='SOURCE_DERIVED'
-      AND EXISTS (
-        SELECT 1
-          FROM public.get_rule_version_lineage_rights(rv.id) rights
-         WHERE rights.has_lineage
-           AND rights.all_editions_valid
-           AND rights.allow_storage
-           AND rights.allow_extraction_transform
-           AND rights.allow_retrieval
-           AND rights.allow_commercial_use
-      )
-    )
-    OR
-    (
-      rv.origin_type='ORIGINAL_SYNTHESIS'
-      AND EXISTS (
-        SELECT 1
-          FROM public.get_rule_version_lineage_rights(rv.id) rights
-         WHERE NOT rights.has_lineage
-           AND rights.allow_external_llm_transmission
-      )
-    )
-  );
+WHERE r.is_active=TRUE;
 
 CREATE VIEW ai_readonly.v_approved_rule_versions
 WITH (security_barrier = true)
@@ -470,16 +495,46 @@ SELECT
   rv.limitation_codes,
   rv.content_hash_sha256,
   rights.has_lineage,
+  rights.all_editions_valid,
   rights.allow_storage,
   rights.allow_extraction_transform,
   rights.allow_retrieval,
-  rights.allow_external_llm_transmission,
+  CASE
+    WHEN rights.has_lineage
+      THEN rights.allow_external_llm_transmission
+       AND rights.all_editions_valid
+       AND rights.allow_commercial_use
+    ELSE (
+      rv.origin_type='ORIGINAL_SYNTHESIS'
+      AND rv.originality_attestation_content_hash_sha256=rv.content_hash_sha256
+      AND rv.approved_by IS DISTINCT FROM rv.created_by
+    )
+  END AS allow_external_llm_transmission,
   rights.allow_verbatim_quote,
   rights.allow_commercial_use
 FROM public.astrology_rule_versions rv
 JOIN public.astrology_rules r
   ON r.active_version_id=rv.id AND r.id=rv.rule_id
-CROSS JOIN LATERAL public.get_rule_version_lineage_rights(rv.id) rights
+CROSS JOIN LATERAL (
+  SELECT
+    count(*) > 0 AS has_lineage,
+    COALESCE(bool_and(
+      se.id IS NOT NULL
+      AND se.license_status IN ('LICENSED','PUBLIC_DOMAIN_VERIFIED')
+      AND NULLIF(btrim(se.license_evidence_ref),'') IS NOT NULL
+      AND (se.effective_from IS NULL OR se.effective_from<=CURRENT_DATE)
+      AND (se.expires_at IS NULL OR se.expires_at>CURRENT_DATE)
+    ),FALSE) AS all_editions_valid,
+    COALESCE(bool_and(COALESCE(se.allow_storage,FALSE)),FALSE) AS allow_storage,
+    COALESCE(bool_and(COALESCE(se.allow_extraction_transform,FALSE)),FALSE) AS allow_extraction_transform,
+    COALESCE(bool_and(COALESCE(se.allow_retrieval,FALSE)),FALSE) AS allow_retrieval,
+    COALESCE(bool_and(COALESCE(se.allow_external_llm_transmission,FALSE)),FALSE) AS allow_external_llm_transmission,
+    COALESCE(bool_and(COALESCE(se.allow_verbatim_quote,FALSE)),FALSE) AS allow_verbatim_quote,
+    COALESCE(bool_and(COALESCE(se.allow_commercial_use,FALSE)),FALSE) AS allow_commercial_use
+  FROM public.rule_version_source_lineage l
+  LEFT JOIN public.source_editions se ON se.id=l.edition_id
+  WHERE l.rule_version_id=rv.id
+) rights
 WHERE r.is_active=TRUE
   AND rv.status='APPROVED'
   AND EXISTS (
@@ -495,10 +550,10 @@ WHERE r.is_active=TRUE
        AND t.status='APPROVED'
   )
   AND EXISTS (
-    SELECT 1 FROM public.rule_registry_versions c
-     WHERE c.registry_name='CONTRADICTION_CODE'
-       AND c.registry_version=rv.contradiction_registry_version
-       AND c.status='APPROVED'
+    SELECT 1 FROM public.rule_registry_versions cr
+     WHERE cr.registry_name='CONTRADICTION_CODE'
+       AND cr.registry_version=rv.contradiction_registry_version
+       AND cr.status='APPROVED'
   )
   AND (
     (
