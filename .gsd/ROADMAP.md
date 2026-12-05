@@ -7,7 +7,7 @@ updated: 2026-12-05
 # Roadmap
 
 > **Current Phase:** 1 - Engine, Privacy & Internal Tool Hardening
-> **Status:** executing
+> **Status:** planning
 
 ## Must-Haves (from SPEC)
 
@@ -42,8 +42,8 @@ updated: 2026-12-05
 **Plans:**
 - [x] Plan 1.1: Production dependency remediation and supply-chain gate (PR #4; full and production audits 0 vulnerabilities; standard CI and core certification passed)
 - [x] Plan 1.2: Server-authoritative chart input and validation (PR #6; strict request validation, 56 Vitest checks, standard CI and production certification passed)
-- [ ] Plan 1.3: Remove unsafe birth-profile fingerprint export (`.gsd/phases/1/3-PLAN.md`)
-- [ ] Plan 1.4: Structured engine facts and expanded provenance (new typed D10/strength/Chalit/Dosha/Dasha evidence contracts)
+- [x] Plan 1.3: Remove unsafe birth-profile fingerprint export (PR #8; no callers; shared export removed; standard CI and production certification passed)
+- [ ] Plan 1.4: Typed structural engine facts and expanded evidence provenance (`.gsd/phases/1/4-PLAN.md`)
 - [ ] Plan 1.5: SanitizedCanonicalChart v1.0 serializer, field allowlists, and canonical SHA-256 hash
 - [ ] Plan 1.6: HMAC service authentication, replay protection, one-time timing capabilities, and bounded timing scans
 
@@ -87,7 +87,7 @@ updated: 2026-12-05
 | Phase | Status | Plans | Complete |
 |---|---|---:|---:|
 | 0.2 Specification | ✅ | 1/1 | 1 |
-| 1 Engine / Privacy / Internal Tools | 🔄 In Progress | 2/6 | 2 plans complete |
+| 1 Engine / Privacy / Internal Tools | 🔄 Planning | 3/6 | 3 plans complete |
 | 2 Database / Governance | ⬜ | 0 | — |
 | 3 Private AI / RAG | ⬜ | 0 | — |
 | 4 Gateway / Frontend | ⬜ | 0 | — |
