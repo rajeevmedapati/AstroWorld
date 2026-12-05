@@ -233,7 +233,7 @@ BEGIN
     FROM public.editorial_role_grants
    WHERE user_id = NEW.reviewer_id;
 
-  IF reviewer_role NOT IN ('ai_governance_admin', 'platform_admin') THEN
+  IF reviewer_role IS NULL OR reviewer_role NOT IN ('ai_governance_admin', 'platform_admin') THEN
     RAISE EXCEPTION 'Reviewer lacks embedding model governance authority'
       USING ERRCODE = '42501';
   END IF;
@@ -368,9 +368,13 @@ BEGIN
         AND ns.nspname = 'public'
         AND idx.relname = NEW.hnsw_index_name;
 
-      IF NOT FOUND OR index_row.amname <> 'hnsw'
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'The registered model HNSW index is missing'
+          USING ERRCODE = '23514';
+      END IF;
+      IF index_row.amname <> 'hnsw'
          OR NOT index_row.indisvalid OR NOT index_row.indisready THEN
-        RAISE EXCEPTION 'The registered model HNSW index is missing, invalid or not ready'
+        RAISE EXCEPTION 'The registered model HNSW index is invalid or not ready'
           USING ERRCODE = '23514';
       END IF;
 
@@ -436,8 +440,11 @@ BEGIN
    WHERE id = NEW.embedding_model_id
    FOR SHARE;
 
-  IF NOT FOUND
-     OR model_row.approval_status <> 'APPROVED'
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Embedding model does not exist'
+      USING ERRCODE = '42501';
+  END IF;
+  IF model_row.approval_status <> 'APPROVED'
      OR model_row.is_active IS NOT TRUE THEN
     RAISE EXCEPTION 'Vectors can be stored only for an approved active model'
       USING ERRCODE = '42501';
@@ -467,7 +474,11 @@ BEGIN
   JOIN public.source_editions se ON se.id = kd.edition_id
   WHERE kc.id = NEW.chunk_id;
 
-  IF NOT FOUND OR source_row.approval_status <> 'APPROVED' THEN
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Knowledge chunk or source lineage does not exist'
+      USING ERRCODE = '42501';
+  END IF;
+  IF source_row.approval_status <> 'APPROVED' THEN
     RAISE EXCEPTION 'Embeddings require an approved knowledge chunk'
       USING ERRCODE = '42501';
   END IF;
