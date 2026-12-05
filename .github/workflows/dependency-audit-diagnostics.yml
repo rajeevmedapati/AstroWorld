@@ -123,7 +123,14 @@ jobs:
       - name: Rebuild lockfile from workspace manifests
         run: |
           rm package-lock.json
-          npm install --package-lock-only --ignore-scripts
+          npm install --package-lock-only --ignore-scripts --verbose
+
+      - name: Capture npm resolver debug log
+        if: always()
+        run: |
+          mkdir -p npm-debug
+          cp -v ~/.npm/_logs/*debug-0.log npm-debug/ || true
+          ls -la npm-debug
 
       - name: Clean install from regenerated lockfile
         run: npm ci
@@ -185,5 +192,6 @@ jobs:
             package-lock.json
             audit-full.json
             audit-production.json
-          if-no-files-found: error
+            npm-debug/*.log
+          if-no-files-found: warn
           retention-days: 14
