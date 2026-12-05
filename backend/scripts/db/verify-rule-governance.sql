@@ -50,8 +50,7 @@ SET ROLE service_role;
 INSERT INTO public.editorial_role_grants (user_id,role,granted_by)
 VALUES
  ('60000000-0000-4000-8000-000000000001','astrology_editor',NULL),
- ('60000000-0000-4000-8000-000000000002','astrology_editor',NULL),
- ('60000000-0000-4000-8000-000000000003','astrology_editor',NULL)
+ ('60000000-0000-4000-8000-000000000002','astrology_editor',NULL)
 ON CONFLICT (user_id) DO UPDATE SET role=EXCLUDED.role;
 
 -- Ensure the existing Plan 2.1 fixture edition and a second edition can be
@@ -390,6 +389,25 @@ BEGIN
 END
 $$;
 
+INSERT INTO public.astrology_rule_versions (
+ id,rule_id,version_number,fact_registry_version,template_registry_version,
+ contradiction_registry_version,analytical_pillar,evidence_role,rule_system,
+ origin_type,condition_spec,effect_template,created_by
+) VALUES (
+ '71000000-0000-4000-8000-000000000009',
+ '70000000-0000-4000-8000-000000000009',1,'1.0','1.0','1.0',
+ 'NATAL_D1','PRIMARY','PARASHARI','SOURCE_DERIVED',
+ '{"op":"LEAF","selector":"planet.saturn.house_number","operator":"EQ","value":7}'::jsonb,
+ 'Synthetic quote-right rule','60000000-0000-4000-8000-000000000001'
+);
+INSERT INTO public.rule_version_source_lineage (
+ rule_version_id,edition_id,source_role,created_by
+) VALUES (
+ '71000000-0000-4000-8000-000000000009',
+ '20000000-0000-4000-8000-000000000001','PRIMARY',
+ '60000000-0000-4000-8000-000000000001'
+);
+
 DO $$
 BEGIN
   BEGIN
@@ -397,7 +415,7 @@ BEGIN
       rule_version_id,edition_id,chapter,verse_range,quote_excerpt,
       fact_path_selectors,created_by
     ) VALUES (
-      '71000000-0000-4000-8000-000000000001',
+      '71000000-0000-4000-8000-000000000009',
       '20000000-0000-4000-8000-000000000001',
       'TEST','1.1','Synthetic but unauthorized verbatim excerpt',
       ARRAY['planet.saturn.house_number'],
@@ -458,6 +476,44 @@ BEGIN
      OR has_table_privilege('astroworld_ai_reader','public.evidence_citations','SELECT') THEN
     RAISE EXCEPTION 'No public/user/ai_reader direct rule base-table access is permitted';
   END IF;
+END
+$$;
+
+-- Retiring a pinned registry immediately makes that pin fail closed.
+UPDATE public.rule_registry_versions
+   SET status='RETIRED'
+ WHERE registry_name='FACT_SELECTOR' AND registry_version='1.0';
+
+INSERT INTO public.astrology_rules (id,rule_code,domain,school,title)
+VALUES (
+ '70000000-0000-4000-8000-000000000010','TEST_RETIRED_REGISTRY','GENERAL','PARASHARI','Synthetic retired registry rule'
+);
+
+INSERT INTO public.astrology_rule_versions (
+ id,rule_id,version_number,fact_registry_version,template_registry_version,
+ contradiction_registry_version,analytical_pillar,evidence_role,rule_system,
+ origin_type,condition_spec,effect_template,created_by
+) VALUES (
+ '71000000-0000-4000-8000-000000000010',
+ '70000000-0000-4000-8000-000000000010',1,'1.0','1.0','1.0',
+ 'NATAL_D1','PRIMARY','PARASHARI','ORIGINAL_SYNTHESIS',
+ '{"op":"LEAF","selector":"planet.saturn.house_number","operator":"EQ","value":7}'::jsonb,
+ 'Retired registry must not be used','60000000-0000-4000-8000-000000000001'
+);
+
+DO $$
+BEGIN
+  BEGIN
+    INSERT INTO public.rule_approval_events (
+      rule_version_id,event_type,from_status,to_status,reviewer_id,rationale
+    ) VALUES (
+      '71000000-0000-4000-8000-000000000010','SUBMITTED','DRAFT','IN_REVIEW',
+      '60000000-0000-4000-8000-000000000001','Retired registry rejection test'
+    );
+    RAISE EXCEPTION 'Rule pinned to a retired fact registry unexpectedly submitted';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
 END
 $$;
 
