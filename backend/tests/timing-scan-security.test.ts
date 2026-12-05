@@ -72,7 +72,7 @@ function makeRequest(input: {
   userId?: string;
   chartId?: string;
   nonce?: string;
-}) {
+} = {}) {
   const requestId = input.requestId ?? REQUEST_ID;
   const allowedOperations = input.operations ?? ['DASHA_WINDOWS'];
   const issued = issueTimingScanCapability({
@@ -268,7 +268,7 @@ describe('private timing scan endpoint security', () => {
       .set('Content-Type', 'application/json')
       .set(headers)
       .send(rawBody);
-    expect(response.status).toBe(403);
+    expect(response.status, JSON.stringify(response.body)).toBe(403);
     expect(response.body.errorCode).toBe('FORBIDDEN_OPERATION');
   });
 });
