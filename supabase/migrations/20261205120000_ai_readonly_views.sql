@@ -75,6 +75,22 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA auth FROM astroworld_ai_reader;
 REVOKE ALL ON SCHEMA public, auth FROM astroworld_ai_reader;
 REVOKE ALL ON FUNCTION public.get_rule_version_lineage_rights(UUID) FROM astroworld_ai_reader;
 
+-- Supabase's existing auth/profile trigger handlers were created with
+-- SECURITY DEFINER and therefore inherited EXECUTE from PUBLIC. They are
+-- trigger-only entry points, not database RPCs; revoke PUBLIC execution while
+-- preserving their installed triggers. The new-user function also receives
+-- an empty search_path because all object references are explicitly qualified.
+ALTER FUNCTION public.handle_new_user() SET search_path = '';
+REVOKE EXECUTE ON FUNCTION public.handle_new_user()
+  FROM PUBLIC, anon, authenticated, service_role, astroworld_table_owner,
+       astroworld_ai_view_owner, astroworld_ai_reader;
+REVOKE EXECUTE ON FUNCTION public.handle_profile_deleted()
+  FROM PUBLIC, anon, authenticated, service_role, astroworld_table_owner,
+       astroworld_ai_view_owner, astroworld_ai_reader;
+REVOKE EXECUTE ON FUNCTION public.handle_auth_user_deleted()
+  FROM PUBLIC, anon, authenticated, service_role, astroworld_table_owner,
+       astroworld_ai_view_owner, astroworld_ai_reader;
+
 -- ---------------------------------------------------------------------------
 -- rights_epoch is a revocation/cache token, never an authorization substitute.
 -- A caller cannot set it directly; the trigger increments only for changes
