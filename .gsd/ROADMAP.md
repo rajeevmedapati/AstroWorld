@@ -58,8 +58,8 @@ updated: 2026-12-05
 **Plans:**
 - [x] Plan 2.1: License-aware knowledge catalog foundation (PR #16; four tables, eight fail-closed rights, forced RLS, lineage constraints, anon profile revocation; PostgreSQL 16 assertions passed)
 - [x] Plan 2.2: Embedding models, vector storage and model-approval lifecycle (PR #18; pgvector PG16 approval/HNSW/dimension/right/revocation assertions and standard CI/certification passed)
-- [ ] Plan 2.3: Immutable astrology rule versions, source lineage and evidence citations (`.gsd/phases/2/3-PLAN.md`)
-- [ ] Plan 2.4: Hardened view-owner/reader roles, approved views, fail-closed rights conjunction and revocation behavior
+- [x] Plan 2.3: Immutable astrology rule versions, source lineage and evidence citations (PR #20; registry-pinned rules, bounded AST/templates, independent approvals, hash-bound originality, fail-closed lineage; PostgreSQL 16/pgvector and CI passed)
+- [ ] Plan 2.4: Hardened view-owner/reader roles, eight security-barrier views, rights epochs and revocation purge (`.gsd/phases/2/4-PLAN.md`)
 - [ ] Plan 2.5: AI conversations, preferences/consent, user memory and research/security audit records
 
 ---
@@ -92,7 +92,7 @@ updated: 2026-12-05
 |---|---|---:|---:|
 | 0.2 Specification | ✅ | 1/1 | 1 |
 | 1 Engine / Privacy / Internal Tools | ✅ Complete | 6/6 | 6 plans complete |
-| 2 Database / Licensing / Governance | 🔄 In Progress | 2/5 | 2 plans complete |
+| 2 Database / Licensing / Governance | 🔄 In Progress | 3/5 | 3 plans complete |
 | 3 Private AI / RAG | ⬜ | 0 | — |
 | 4 Gateway / Frontend | ⬜ | 0 | — |
 
