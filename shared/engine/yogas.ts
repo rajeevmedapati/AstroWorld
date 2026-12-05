@@ -5,7 +5,7 @@
 
 import { SIGN_LORDS, ZODIAC_SIGNS } from './constants.ts';
 import { hasParashariFullAspect, hasParashariSambandha } from './aspects.ts';
-import { DoshaFact, PlanetName, PlanetPosition, YogaFact, ZodiacSign } from './types.ts';
+import { DoshaFact, DoshaMitigationCode, PlanetName, PlanetPosition, YogaFact, ZodiacSign } from './types.ts';
 
 export function calculateYogasAndDoshas(
   planets: PlanetPosition[],
@@ -302,21 +302,30 @@ export function calculateYogasAndDoshas(
   const isManglik = isManglikFromLagna || isManglikFromMoon;
 
   const mitigating: string[] = [];
+  const mitigationCodes: DoshaMitigationCode[] = [];
   if (mars.sign === 'Aries' || mars.sign === 'Scorpio' || mars.sign === 'Capricorn') {
     mitigating.push(`Mars is in ${mars.sign === 'Capricorn' ? 'its exaltation sign (Capricorn)' : `its own sign (${mars.sign})`}, substantially neutralizing adverse fire.`);
+    mitigationCodes.push(mars.sign === 'Capricorn' ? 'MARS_EXALTED' : 'MARS_OWN_SIGN');
   }
   // Aspect cancellations
   const isJupAspectingMars = hasParashariFullAspect(jupiter, mars);
-  if (isJupAspectingMars) mitigating.push('Jupiter has a classical full Parashari aspect on Mars; this is recorded as a mitigation factor, not a cancellation.');
+  if (isJupAspectingMars) {
+    mitigating.push('Jupiter has a classical full Parashari aspect on Mars; this is recorded as a mitigation factor, not a cancellation.');
+    mitigationCodes.push('JUPITER_FULL_PARASHARI_ASPECT_ON_MARS');
+  }
 
   const isSatAspectingMars = hasParashariFullAspect(saturn, mars);
-  if (isSatAspectingMars) mitigating.push('Saturn has a classical full Parashari aspect on Mars; this is recorded as a moderation factor, not a cancellation.');
+  if (isSatAspectingMars) {
+    mitigating.push('Saturn has a classical full Parashari aspect on Mars; this is recorded as a moderation factor, not a cancellation.');
+    mitigationCodes.push('SATURN_FULL_PARASHARI_ASPECT_ON_MARS');
+  }
 
   doshas.push({
     id: 'kuja_dosha',
     name: 'Manglik / Kuja Dosha (कुज दोष)',
     present: isManglik,
     severity: isManglik ? (mitigating.length > 0 ? 'MILD' : 'MEDIUM') : 'NONE',
+    mitigationCodes,
     description: isManglik
       ? `Mars is placed in house ${mars.houseNumber} from Lagna (and house ${marsHouseFromMoon} from Moon), indicating marital assertiveness and passion.`
       : 'Mars is placed in auspicious neutral houses (2, 3, 5, 6, 9, 10, 11), free from Kuja Dosha.',
@@ -362,6 +371,7 @@ export function calculateYogasAndDoshas(
     name: 'Kala Sarpa Dosha / Yoga (काल सर्प योग)',
     present: allOneSide,
     severity: allOneSide ? 'MEDIUM' : 'NONE',
+    mitigationCodes: [],
     description: allOneSide
       ? 'All seven classical planets fall within the selected Rahu-Ketu half-axis under this implementation. Kala Sarpa is school-dependent and should not be treated as a universally accepted dosha.'
       : 'The selected Kala Sarpa half-axis condition is not satisfied under this implementation.',

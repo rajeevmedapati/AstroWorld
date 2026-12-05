@@ -109,6 +109,7 @@ export interface PlanetPosition {
   combust: boolean;
   combustionLevel?: 'CAZIMI' | 'DEEP_COMBUST' | 'COMBUST' | 'NONE';
   retrogradeDignityNote?: string;
+  retrogradeDignityModifier?: 'VAKRI_NEECHA_UCHCHA_PHALA' | 'VAKRI_UCHCHA_NEECHA_PHALA' | 'NONE';
   dignity: DignityType;
   dignityScore: number; // virupas or relative score
   signLord: PlanetName;
@@ -161,6 +162,8 @@ export interface VargaChart {
 }
 
 export interface PanchangaFacts {
+  /** Solar-horizon day/night classification; null when horizon events are unavailable. */
+  isDayBirth?: boolean | null;
   tithi: {
     number: number; // 1-30
     name: string;
@@ -416,11 +419,18 @@ export interface YogaFact {
   schoolDependent?: boolean;
 }
 
+export type DoshaMitigationCode =
+  | 'MARS_OWN_SIGN'
+  | 'MARS_EXALTED'
+  | 'JUPITER_FULL_PARASHARI_ASPECT_ON_MARS'
+  | 'SATURN_FULL_PARASHARI_ASPECT_ON_MARS';
+
 export interface DoshaFact {
   id: string;
   name: string;
   present: boolean;
   severity: 'HIGH' | 'MEDIUM' | 'MILD' | 'NONE';
+  mitigationCodes: DoshaMitigationCode[];
   description: string;
   mitigatingFactors: string[];
   remedies: string[];
@@ -491,6 +501,20 @@ export interface AshtakavargaFacts {
   weakSigns: ZodiacSign[]; // SAV < 28
 }
 
+export type TransitAspectKind =
+  | 'CONJUNCTION'
+  | 'PARASHARI_7TH'
+  | 'MARS_4TH'
+  | 'MARS_8TH'
+  | 'JUPITER_5TH'
+  | 'JUPITER_9TH'
+  | 'SATURN_3RD'
+  | 'SATURN_10TH'
+  | 'WESTERN_TRINE_120'
+  | 'WESTERN_SQUARE_90'
+  | 'WESTERN_SEXTILE_60'
+  | 'WESTERN_OPPOSITION_180';
+
 export interface TransitPlanet {
   planet: PlanetName;
   siderealLongitude: number;
@@ -504,6 +528,8 @@ export interface TransitPlanet {
   aspectsToNatal: {
     natalPlanet: PlanetName;
     type: 'PARASHARI' | 'WESTERN_OPTIONAL';
+    aspectKind: TransitAspectKind;
+    houseDistance?: number;
     aspectDescription: string;
     orbDegrees?: number;
   }[];
@@ -566,6 +592,8 @@ export interface CalculationManifest {
   observerLatitude: number;
   observerLongitude: number;
   computedAtUtcIso: string;
+  /** Exact year length used by Vimshottari boundary arithmetic. */
+  dashaYearDays: number;
   licenseComplianceMode: 'MIT_OPEN' | 'AGPL_OR_COMMERCIAL_SWISSEPH';
 }
 

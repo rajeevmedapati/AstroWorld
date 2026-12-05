@@ -21,7 +21,7 @@ import {
 import { calculateAshtakavarga } from './ashtakavarga.ts';
 import { getParashariAspectHouses } from './aspects.ts';
 import { SIGN_LORDS, ZODIAC_SIGNS, SANSKRIT_PLANET_NAMES } from './constants.ts';
-import { calculateVimshottariDasha } from './dasha.ts';
+import { calculateVimshottariDasha, VIMSHOTTARI_DAYS_PER_YEAR } from './dasha.ts';
 import { enrichPlanetaryDignity } from './dignity.ts';
 import { calculateJaiminiFacts } from './jaimini.ts';
 import { calculatePanchanga } from './panchanga.ts';
@@ -379,6 +379,8 @@ export function computeCanonicalChart(
     }
   }
 
+  panchanga.isDayBirth = isDayBirthSolar ?? null;
+
   // 8c. Classical Upgrahas (Deepak Kapoor Chapter 13)
   const upgrahas = calculateAllUpgrahas(
     sun.siderealLongitude,
@@ -488,6 +490,7 @@ export function computeCanonicalChart(
     observerLatitude: profile.latitude,
     observerLongitude: profile.longitude,
     computedAtUtcIso: new Date().toISOString(),
+    dashaYearDays: VIMSHOTTARI_DAYS_PER_YEAR,
     licenseComplianceMode: ephemerisSource === 'swiss-ephemeris' ? 'AGPL_OR_COMMERCIAL_SWISSEPH' : 'MIT_OPEN',
   };
 

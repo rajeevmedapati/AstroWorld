@@ -204,6 +204,7 @@ export function enrichPlanetaryDignity(planets: PlanetPosition[]): PlanetPositio
       dignity: fact.dignity,
       dignityScore: score,
       retrogradeDignityNote: fact.retrogradeNote,
+      retrogradeDignityModifier: fact.retrogradeModifier,
       naturalRelationshipToLord: fact.naturalRelationshipToLord === 'SELF' ? 'FRIEND' : fact.naturalRelationshipToLord,
     };
   });
