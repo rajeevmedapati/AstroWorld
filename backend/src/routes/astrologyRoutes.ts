@@ -1,8 +1,6 @@
 import { Router, Request, Response } from 'express';
-import {
-  DEFAULT_BIRTH_PROFILE,
-  BirthProfile,
-} from '../../../shared/index.ts';
+import { DEFAULT_BIRTH_PROFILE } from '../../../shared/index.ts';
+import { parseAstrologyComputeRequest } from '../validation/astrologyComputeRequest.ts';
 import { computeCanonicalChartWithConfiguredEphemeris } from '../services/ephemeris/providerRuntime.ts';
 import { authenticateRequest } from '../middleware/authMiddleware.ts';
 
@@ -10,29 +8,52 @@ export const astrologyRouter = Router();
 
 astrologyRouter.use(authenticateRequest);
 
-// Compute Chart API
+// Compute a user-supplied chart using the server-authoritative TypeScript engine.
 astrologyRouter.post('/compute', async (req: Request, res: Response) => {
+  const parsed = parseAstrologyComputeRequest(req.body);
+  if (!parsed.ok) {
+    return res.status(400).json({
+      success: false,
+      error: 'VALIDATION_ERROR',
+      message: 'The chart computation request is invalid.',
+      issues: parsed.issues,
+    });
+  }
+
   try {
-    const profile: BirthProfile = req.body.profile || DEFAULT_BIRTH_PROFILE;
-    const evalDate = req.body.evaluationDate ? new Date(req.body.evaluationDate) : new Date();
-    const chart = await computeCanonicalChartWithConfiguredEphemeris(profile, evalDate);
-    res.json({ success: true, chart });
-  } catch (error: any) {
-    console.error('Computation error:', error);
-    res.status(500).json({ success: false, error: error.message || 'Calculation error' });
+    const chart = await computeCanonicalChartWithConfiguredEphemeris(
+      parsed.profile,
+      parsed.evaluationDate,
+    );
+    return res.json({ success: true, chart });
+  } catch (error) {
+    const errorName = error instanceof Error ? error.name : 'UnknownError';
+    console.error('[Astrology Compute] calculation failed:', errorName);
+    return res.status(500).json({
+      success: false,
+      error: 'CALCULATION_FAILED',
+      message: 'Unable to calculate the requested chart.',
+    });
   }
 });
 
-// Canonical Default Benchmark Profile API
+// Canonical Default Benchmark Profile API.
+// This explicit route remains separate from user-supplied POST requests.
 astrologyRouter.get('/default', async (_req: Request, res: Response) => {
   try {
     const chart = await computeCanonicalChartWithConfiguredEphemeris(DEFAULT_BIRTH_PROFILE);
-    res.json({
+    return res.json({
       success: true,
       profile: DEFAULT_BIRTH_PROFILE,
       chart,
     });
-  } catch (error: any) {
-    res.status(500).json({ success: false, error: error.message });
+  } catch (error) {
+    const errorName = error instanceof Error ? error.name : 'UnknownError';
+    console.error('[Astrology Default] benchmark calculation failed:', errorName);
+    return res.status(500).json({
+      success: false,
+      error: 'CALCULATION_FAILED',
+      message: 'Unable to calculate the benchmark chart.',
+    });
   }
 });
