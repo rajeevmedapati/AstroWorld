@@ -105,6 +105,15 @@ jobs:
           PGDATABASE: astroworld_test
         run: psql -v ON_ERROR_STOP=1 -f backend/scripts/db/verify-embedding-models.sql
 
+      - name: Verify immutable astrology rules, registries, lineage and citations
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: astroworld_test
+        run: psql -v ON_ERROR_STOP=1 -f backend/scripts/db/verify-rule-governance.sql
+
       - name: Verify immutable rule registries, lineage and approvals
         env:
           PGHOST: localhost
