@@ -24,12 +24,12 @@ updated: 2026-12-05
 ## Phases
 
 ### Phase 0.2: AI Architecture Specification
-**Status:** ✅ Finalized in PR #1; awaiting merge to `main`
+**Status:** ✅ Merged to protected `main` (PR #1)
 **Objective:** Establish a reviewed, internally consistent AI integration specification and resolve v1 architecture gates.
 **Requirements:** `.gsd/SPEC.md` Status FINALIZED; PostgreSQL rights/RLS, rule-governance, confidence/contradiction, provider, residency, and production-state contracts.
 
 **Plans:**
-- [x] Specification finalized on `phase-0.2/finalize-ai-architecture` (PR #1, CI passed)
+- [x] Specification finalized and merged to protected `main` via PR #1 (CI passed)
 
 ---
 

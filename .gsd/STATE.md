@@ -13,18 +13,18 @@ updated: 2026-12-05
 
 ## Last Action
 
-- Finalized `.gsd/SPEC.md` on `phase-0.2/finalize-ai-architecture` and opened PR #1.
+- Finalized `.gsd/SPEC.md` and merged PR #1 to protected `main` as commit `c8a8cfb37ec30c9deca4781be166dc15596778ae`.
 - PR #1 CI run `47490990207` completed successfully: backend typecheck, frontend lint/build, Vitest, classical truth, engine precision, and security gates all passed.
-- Main remains at `b18792847357eaac3ccde50483f78e6c7a15933b`; no changes have been written to `main`.
-- Confirmed the repository reports `main.protected = false`. The connected GitHub integration cannot write branch-protection settings; this is an owner-side repository setting.
-- Inspected current code and identified the first Phase 1 targets: production dependency advisory paths, `computeProfileFingerprint` in `shared/engine/types.ts`, and unvalidated request parsing in `backend/src/routes/astrologyRoutes.ts`.
+- Verified GitHub now reports `main.protected = true`; PR #1 was merged through the normal PR merge API.
+- Opened PR #2 for the roadmap, state, and Plan 1.1. PR #2 is now targeted at `main`; its CI must run on the updated head before merge.
+- Inspected current code and identified Phase 1 targets: production dependency advisory paths, `computeProfileFingerprint` in `shared/engine/types.ts`, and request validation in `backend/src/routes/astrologyRoutes.ts`.
 
 ## Next Steps
 
-1. Enable `main` branch protection in GitHub Settings (require pull requests and the successful CI status check; block force pushes and branch deletion).
-2. Review/merge PR #1 only after the repository protection rule is active.
-3. Merge the stacked Phase 1 planning PR after PR #1; execute Plan 1.1 against the finalized mainline.
-4. Create Plan 1.2 only after Plan 1.1 is verified and committed.
+1. Verify PR #2 checks pass and merge the planning artifacts to protected `main`.
+2. Execute Plan 1.1 on a fresh feature branch: capture dependency graph/audit evidence, apply the minimal compatible package fix, and rerun audit/build/precision/security gates.
+3. After Plan 1.1 is verified and merged, create and execute Plan 1.2 for authoritative server calculation and API input validation.
+4. Continue sequentially through the remaining Phase 1 plans, updating STATE after each verified commit.
 
 ## Active Decisions
 
@@ -38,13 +38,13 @@ updated: 2026-12-05
 
 ## Blockers
 
-- [ ] `main` protection is currently disabled (`protected: false`). The GitHub connection supports reading branch metadata but does not expose branch-protection writes. Owner action required in repository Settings.
-- [ ] PR #1 is open and its CI passed; it must land before implementation can start on `main`.
-- [ ] Phase 1 planning PR is stacked on PR #1 and must be merged/rebased after the specification PR is merged.
+- [ ] PR #2 is open against protected `main`; its current head has no Actions run yet after retargeting. A fresh commit will trigger CI if GitHub has not scheduled it automatically.
+- [ ] GitHub reports the `main` branch as protected. Branch-protection details endpoint is not readable by the connected integration, but branch metadata confirms `protected: true`.
 
 ## Concerns
 
 - The current `main` production certification failed `npm audit --omit=dev --audit-level=high`; Phase 1 Plan 1.1 addresses this before feature work.
+- The connected GitHub integration has no shell/terminal, so dependency diagnostics and builds must be run in GitHub Actions; plans must capture actual job logs and not claim local execution.
 - `computeProfileFingerprint` currently incorporates the normalized name and birth inputs into a predictable non-cryptographic hash. Audit all call sites before replacing it; it must not be treated as authentication or a privacy boundary.
 - `/api/astrology/compute` currently casts request input to `BirthProfile` without a route-level schema validation step and falls back to `DEFAULT_BIRTH_PROFILE` when the request profile is absent. Tighten the user-facing route without breaking the explicit default benchmark endpoint.
 - Swiss Ephemeris and the eventual external LLM provider remain gated by documented evidence/compliance decisions, not by implementation preference.
