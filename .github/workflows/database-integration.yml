@@ -1,0 +1,97 @@
+name: AstroWorld PostgreSQL Database Integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/**'
+      - 'backend/scripts/db/**'
+      - '.github/workflows/database-integration.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/**'
+      - 'backend/scripts/db/**'
+      - '.github/workflows/database-integration.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  knowledge-catalog:
+    name: PostgreSQL 16 knowledge catalog migration and RLS
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: astroworld_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d astroworld_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          psql --version
+
+      - name: Bootstrap test-only Supabase roles and auth schema
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: astroworld_test
+        run: psql -v ON_ERROR_STOP=1 -f backend/scripts/db/phase2-test-bootstrap.sql
+
+      - name: Apply consolidated Supabase baseline
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: astroworld_test
+        run: psql -v ON_ERROR_STOP=1 -f supabase/schema.sql
+
+      - name: Apply timestamped Supabase migrations
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: astroworld_test
+        run: |
+          set -eu
+          found=0
+          for migration in supabase/migrations/*.sql; do
+            if [ ! -f "$migration" ]; then
+              continue
+            fi
+            found=1
+            echo "Applying migration: $migration"
+            psql -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "No timestamped migrations found."
+          fi
+
+      - name: Verify knowledge catalog rights, RLS and ownership
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: astroworld_test
+        run: psql -v ON_ERROR_STOP=1 -f backend/scripts/db/verify-knowledge-catalog.sql
