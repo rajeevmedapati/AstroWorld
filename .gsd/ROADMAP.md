@@ -56,8 +56,8 @@ updated: 2026-12-05
 **Requirements:** SPEC §§6-7, 10
 
 **Plans:**
-- [ ] Plan 2.1: License-aware knowledge catalog foundation (`.gsd/phases/2/1-PLAN.md`)
-- [ ] Plan 2.2: Embedding models, vector storage and model-approval lifecycle
+- [x] Plan 2.1: License-aware knowledge catalog foundation (PR #16; four tables, eight fail-closed rights, forced RLS, lineage constraints, anon profile revocation; PostgreSQL 16 assertions passed)
+- [ ] Plan 2.2: Embedding models, vector storage and model-approval lifecycle (`.gsd/phases/2/2-PLAN.md`)
 - [ ] Plan 2.3: Immutable astrology rule versions, source lineage and evidence citations
 - [ ] Plan 2.4: Hardened view-owner/reader roles, approved views, fail-closed rights conjunction and revocation behavior
 - [ ] Plan 2.5: AI conversations, preferences/consent, user memory and research/security audit records
@@ -92,7 +92,7 @@ updated: 2026-12-05
 |---|---|---:|---:|
 | 0.2 Specification | ✅ | 1/1 | 1 |
 | 1 Engine / Privacy / Internal Tools | ✅ Complete | 6/6 | 6 plans complete |
-| 2 Database / Licensing / Governance | 🔄 In Progress | 0/5 | 0 |
+| 2 Database / Licensing / Governance | 🔄 In Progress | 1/5 | 1 plan complete |
 | 3 Private AI / RAG | ⬜ | 0 | — |
 | 4 Gateway / Frontend | ⬜ | 0 | — |
 
