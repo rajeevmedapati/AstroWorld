@@ -28,6 +28,10 @@ BEGIN
      OR has_table_privilege('astroworld_ai_view_owner', 'public.knowledge_chunk_embeddings', 'DELETE') THEN
     RAISE EXCEPTION 'ai_view_owner must be SELECT-only on embedding base tables';
   END IF;
+  IF has_table_privilege('service_role', 'public.embedding_model_approval_events', 'UPDATE')
+     OR has_table_privilege('service_role', 'public.embedding_model_approval_events', 'DELETE') THEN
+    RAISE EXCEPTION 'Approval events must be append-only for service_role';
+  END IF;
 END
 $$;
 
@@ -68,6 +72,8 @@ VALUES
   ('50000000-0000-4000-8000-000000000103', 'TEST_BAD_INDEX', 'test-bad-index-vector', 'v1', 3, 'COSINE', FALSE,
    '50000000-0000-4000-8000-000000000001'),
   ('50000000-0000-4000-8000-000000000104', 'TEST_BAD_DIM', 'test-bad-dim-vector', 'v1', 4, 'COSINE', FALSE,
+   '50000000-0000-4000-8000-000000000001'),
+  ('50000000-0000-4000-8000-000000000105', 'TEST_NO_INDEX', 'test-no-index-vector', 'v1', 3, 'COSINE', FALSE,
    '50000000-0000-4000-8000-000000000001');
 
 -- An ordinary user without a governance grant cannot approve.
@@ -153,7 +159,9 @@ INSERT INTO public.embedding_model_approval_events (
   ('50000000-0000-4000-8000-000000000103', 'APPROVED', 'DRAFT', 'APPROVED',
    '50000000-0000-4000-8000-000000000002', 'Synthetic bad-index model approval'),
   ('50000000-0000-4000-8000-000000000104', 'APPROVED', 'DRAFT', 'APPROVED',
-   '50000000-0000-4000-8000-000000000002', 'Synthetic bad-dimension model approval');
+   '50000000-0000-4000-8000-000000000002', 'Synthetic bad-dimension model approval'),
+  ('50000000-0000-4000-8000-000000000105', 'APPROVED', 'DRAFT', 'APPROVED',
+   '50000000-0000-4000-8000-000000000002', 'Synthetic missing-index model approval');
 
 UPDATE public.embedding_models
    SET approval_status = 'APPROVED'
@@ -161,7 +169,8 @@ UPDATE public.embedding_models
    '50000000-0000-4000-8000-000000000101',
    '50000000-0000-4000-8000-000000000102',
    '50000000-0000-4000-8000-000000000103',
-   '50000000-0000-4000-8000-000000000104'
+   '50000000-0000-4000-8000-000000000104',
+   '50000000-0000-4000-8000-000000000105'
  );
 COMMIT;
 RESET ROLE;
@@ -219,6 +228,27 @@ UPDATE public.embedding_models
    '50000000-0000-4000-8000-000000000102'
  );
 COMMIT;
+RESET ROLE;
+
+-- Activation with no registered HNSW index must fail closed.
+SET ROLE service_role;
+DO $$
+BEGIN
+  BEGIN
+    INSERT INTO public.embedding_model_approval_events (
+      embedding_model_id, event_type, from_status, to_status, reviewer_id, rationale
+    ) VALUES (
+      '50000000-0000-4000-8000-000000000105', 'ACTIVATED', 'APPROVED', 'APPROVED',
+      '50000000-0000-4000-8000-000000000002', 'Missing HNSW index test'
+    );
+    UPDATE public.embedding_models SET is_active = TRUE
+     WHERE id = '50000000-0000-4000-8000-000000000105';
+    RAISE EXCEPTION 'Model without HNSW index unexpectedly activated';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END
+$$;
 RESET ROLE;
 
 -- Activation with a wrong opclass or dimensions must fail closed.
