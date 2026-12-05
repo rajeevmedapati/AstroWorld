@@ -1191,13 +1191,40 @@ USING (status='APPROVED');
 CREATE POLICY astrology_rules_view_owner_select
 ON public.astrology_rules
 FOR SELECT TO astroworld_ai_view_owner
-USING (is_active=TRUE AND active_version_id IS NOT NULL);
+USING (
+  is_active=TRUE
+  AND active_version_id IS NOT NULL
+  AND EXISTS (
+    SELECT 1
+      FROM public.astrology_rule_versions rv
+     WHERE rv.id=astrology_rules.active_version_id
+       AND rv.status='APPROVED'
+  )
+);
 
 CREATE POLICY astrology_rule_versions_view_owner_select
 ON public.astrology_rule_versions
 FOR SELECT TO astroworld_ai_view_owner
 USING (
   status='APPROVED'
+  AND EXISTS (
+    SELECT 1 FROM public.rule_registry_versions f
+     WHERE f.registry_name='FACT_SELECTOR'
+       AND f.registry_version=astrology_rule_versions.fact_registry_version
+       AND f.status='APPROVED'
+  )
+  AND EXISTS (
+    SELECT 1 FROM public.rule_registry_versions t
+     WHERE t.registry_name='TEMPLATE_VARIABLE'
+       AND t.registry_version=astrology_rule_versions.template_registry_version
+       AND t.status='APPROVED'
+  )
+  AND EXISTS (
+    SELECT 1 FROM public.rule_registry_versions c
+     WHERE c.registry_name='CONTRADICTION_CODE'
+       AND c.registry_version=astrology_rule_versions.contradiction_registry_version
+       AND c.status='APPROVED'
+  )
   AND (
     (
       origin_type='SOURCE_DERIVED'
